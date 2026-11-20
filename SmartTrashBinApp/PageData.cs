@@ -1,0 +1,659 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace SmartTrashBinApp
+{
+    // Halaman Data Tempat Sampah (CRUD)
+    public class PageData : UserControl
+    {
+        private readonly string namaUser;
+        private readonly CultureInfo budaya = new CultureInfo("id-ID");
+
+        private StatCard cTotal, cAktif, cNonaktif, cPenuh;
+        private RoundedPanel boxCari, kartuTabel;
+        private TextBox txtCari;
+        private Button chipSemua, chipAktif, chipNonaktif, btnTambah;
+        private Label lblJumlah, lblKosong;
+        private DataGridView dgv;
+        private string filterStatus = "Semua";
+
+        public PageData(string namaUser, UserRole peran)
+        {
+            this.namaUser = namaUser;
+
+            AutoScaleMode = AutoScaleMode.None;
+            BackColor = Tema.HijauMuda;
+            Font = new Font("Segoe UI", 9F);
+            DoubleBuffered = true;
+            AutoScroll = true;
+
+            BuatKontrol();
+            Resize += (s, e) => Susun();
+            Susun();
+            Muat();
+        }
+
+        // ===================================================
+        // MEMBUAT KONTROL
+        // ===================================================
+        private void BuatKontrol()
+        {
+            cTotal = new StatCard { Judul = "Total Tempat Sampah", Ikon = "\uE74D", Warna = Tema.Hijau, Sorot = true };
+            cAktif = new StatCard { Judul = "Aktif", Ikon = "\uE73E", Warna = Tema.HijauStatus };
+            cNonaktif = new StatCard { Judul = "Nonaktif", Ikon = "\uE711", Warna = Tema.Abu };
+            cPenuh = new StatCard { Judul = "Perlu Dikosongkan", Ikon = "\uE7BA", Warna = Tema.Oranye };
+            Controls.AddRange(new Control[] { cTotal, cAktif, cNonaktif, cPenuh });
+
+            // Kotak pencarian
+            boxCari = new RoundedPanel { Radius = 10, Border = Color.FromArgb(200, 210, 222), Cursor = Cursors.IBeam };
+            Label ikonCari = new Label
+            {
+                Text = "\uE721",
+                Font = new Font(UI.IconFont, 13F),
+                ForeColor = Tema.TeksRedup,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(4, 0, 38, 40),
+                TextAlign = ContentAlignment.MiddleCenter
+            };
+            boxCari.Controls.Add(ikonCari);
+
+            txtCari = new TextBox
+            {
+                BorderStyle = BorderStyle.None,
+                Font = new Font("Segoe UI", 10.5F),
+                BackColor = Color.White,
+                ForeColor = Tema.TeksGelap
+            };
+            UI.SetPlaceholder(txtCari, "Cari kode atau lokasi...");
+            txtCari.TextChanged += (s, e) => Muat();
+            txtCari.GotFocus += (s, e) => { boxCari.Border = Tema.Hijau; boxCari.Invalidate(); };
+            txtCari.LostFocus += (s, e) => { boxCari.Border = Color.FromArgb(200, 210, 222); boxCari.Invalidate(); };
+            boxCari.Click += (s, e) => txtCari.Focus();
+            boxCari.Controls.Add(txtCari);
+            Controls.Add(boxCari);
+
+            // Chip filter status
+            chipSemua = BuatChip("Semua", "Semua", 84);
+            chipAktif = BuatChip("Aktif", "Aktif", 84);
+            chipNonaktif = BuatChip("Nonaktif", "Nonaktif", 100);
+            GayaChip();
+
+            lblJumlah = new Label
+            {
+                AutoSize = true,
+                ForeColor = Tema.TeksRedup,
+                BackColor = Tema.HijauMuda,
+                Font = new Font("Segoe UI", 9F)
+            };
+            Controls.Add(lblJumlah);
+
+            btnTambah = new Button
+            {
+                Text = "+    Tambah Data",
+                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                BackColor = Tema.Hijau,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                UseVisualStyleBackColor = false
+            };
+            btnTambah.FlatAppearance.BorderSize = 0;
+            btnTambah.Click += (s, e) => Tambah();
+            UI.Bulatkan(btnTambah, 10);
+            Controls.Add(btnTambah);
+
+            // Tabel di dalam kartu
+            kartuTabel = new RoundedPanel { Radius = 16 };
+            dgv = new DataGridView();
+            dgv.Columns.Add("colKode", "KODE");
+            dgv.Columns.Add("colNama", "NAMA LOKASI");
+            dgv.Columns.Add("colTinggi", "TINGGI TONG");
+            dgv.Columns.Add("colStatus", "STATUS");
+            dgv.Columns.Add("colUbah", "TERAKHIR DIUBAH");
+            dgv.Columns.Add("colAksi", "AKSI");
+            TabelGaya.Terapkan(dgv);
+
+            dgv.Columns["colKode"].FillWeight = 12;
+            dgv.Columns["colNama"].FillWeight = 30;
+            dgv.Columns["colTinggi"].FillWeight = 14;
+            dgv.Columns["colStatus"].FillWeight = 17;
+            dgv.Columns["colUbah"].FillWeight = 27;
+            dgv.Columns["colAksi"].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+            dgv.Columns["colAksi"].Width = 110;
+            dgv.Columns["colAksi"].SortMode = DataGridViewColumnSortMode.NotSortable;
+
+            dgv.CellPainting += Dgv_CellPainting;
+            dgv.CellMouseClick += Dgv_CellMouseClick;
+            dgv.CellMouseMove += Dgv_CellMouseMove;
+            dgv.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0) Ubah(dgv.Rows[e.RowIndex].Tag as TempatSampah);
+            };
+
+            lblKosong = new Label
+            {
+                Text = "Tidak ada data yang cocok.\nKlik \"Tambah Data\" untuk menambah tempat sampah baru.",
+                ForeColor = Tema.TeksRedup,
+                BackColor = Color.White,
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 10F)
+            };
+            dgv.Controls.Add(lblKosong);
+
+            kartuTabel.Controls.Add(dgv);
+            Controls.Add(kartuTabel);
+        }
+
+        private Button BuatChip(string teks, string nilai, int lebar)
+        {
+            Button b = new Button
+            {
+                Text = teks,
+                Tag = nilai,
+                Size = new Size(lebar, 40),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                UseVisualStyleBackColor = false
+            };
+            b.FlatAppearance.BorderSize = 0;
+            UI.Bulatkan(b, 20, Tema.Hijau);
+            b.Click += (s, e) =>
+            {
+                filterStatus = (string)b.Tag;
+                GayaChip();
+                Muat();
+            };
+            Controls.Add(b);
+            return b;
+        }
+
+        private void GayaChip()
+        {
+            foreach (Button b in new[] { chipSemua, chipAktif, chipNonaktif })
+            {
+                bool aktif = (string)b.Tag == filterStatus;
+                b.BackColor = aktif ? Tema.Hijau : Color.White;
+                b.ForeColor = aktif ? Color.White : Tema.Hijau;
+            }
+        }
+
+        // ===================================================
+        // LAYOUT
+        // ===================================================
+        private void Susun()
+        {
+            if (AutoScrollPosition.Y != 0) AutoScrollPosition = Point.Empty;
+
+            const int pad = 24, oy = 20, gap = 16;
+            int w = ClientSize.Width - pad * 2;
+            int h = ClientSize.Height;
+            if (w < 400 || h < 200) return;
+
+            // Kartu statistik
+            int cw = (w - gap * 3) / 4;
+            cTotal.SetBounds(pad, oy, cw, 92);
+            cAktif.SetBounds(pad + (cw + gap), oy, cw, 92);
+            cNonaktif.SetBounds(pad + (cw + gap) * 2, oy, cw, 92);
+            cPenuh.SetBounds(pad + (cw + gap) * 3, oy, w - (cw + gap) * 3, 92);
+
+            // Toolbar
+            int ty = oy + 92 + gap;
+            boxCari.SetBounds(pad, ty, 300, 40);
+            txtCari.Width = 300 - 46 - 12;
+            txtCari.Location = new Point(44, (40 - txtCari.Height) / 2);
+
+            int x = pad + 300 + 16;
+            chipSemua.Location = new Point(x, ty);
+            chipAktif.Location = new Point(chipSemua.Right + 8, ty);
+            chipNonaktif.Location = new Point(chipAktif.Right + 8, ty);
+
+            btnTambah.SetBounds(pad + w - 160, ty, 160, 40);
+            lblJumlah.Location = new Point(
+                btnTambah.Left - 16 - lblJumlah.Width, ty + (40 - lblJumlah.Height) / 2);
+
+            // Tabel
+            int tabelY = ty + 40 + gap;
+            int minTabel = 220;
+            kartuTabel.SetBounds(pad, tabelY, w, Math.Max(minTabel, h - tabelY - 16));
+            dgv.SetBounds(10, 10, kartuTabel.Width - 20, kartuTabel.Height - 20);
+            lblKosong.SetBounds(0, dgv.ColumnHeadersHeight + 30, dgv.Width, 60);
+
+            AutoScrollMinSize = new Size(0, tabelY + minTabel + 16);
+        }
+
+        // ===================================================
+        // DATA
+        // ===================================================
+        private void Muat()
+        {
+            string kata = (txtCari.Text ?? "").Trim().ToLowerInvariant();
+
+            List<TempatSampah> semua = DataStore.Tong.Where(t => !t.IsDeleted).ToList();
+            List<TempatSampah> tampil = semua.Where(t =>
+                (filterStatus == "Semua" ||
+                 (filterStatus == "Aktif" && t.Aktif) ||
+                 (filterStatus == "Nonaktif" && !t.Aktif)) &&
+                (kata.Length == 0 ||
+                 t.Kode.ToLowerInvariant().Contains(kata) ||
+                 t.NamaLokasi.ToLowerInvariant().Contains(kata)))
+                .OrderBy(t => t.Kode).ToList();
+
+            dgv.Rows.Clear();
+            foreach (TempatSampah t in tampil)
+            {
+                int i = dgv.Rows.Add(
+                    t.Kode,
+                    t.NamaLokasi,
+                    t.TinggiCm + " cm",
+                    t.Aktif ? "Aktif" : "Nonaktif",
+                    t.LastUpdatedDate.ToString("dd MMM yyyy, HH:mm", budaya) + "  •  " + t.LastUpdatedBy,
+                    "");
+                dgv.Rows[i].Tag = t;
+            }
+            dgv.ClearSelection();
+            lblKosong.Visible = tampil.Count == 0;
+
+            // Statistik
+            int aktif = semua.Count(t => t.Aktif);
+            int perluKosong = 0;
+            foreach (TempatSampah t in semua.Where(t => t.Aktif))
+            {
+                Pembacaan p = DataStore.Terakhir(t.Kode);
+                if (p != null && p.Kapasitas >= 70) perluKosong++;
+            }
+
+            cTotal.Nilai = semua.Count.ToString(); cTotal.Keterangan = "tempat sampah terdaftar";
+            cAktif.Nilai = aktif.ToString(); cAktif.Keterangan = "sedang dipantau";
+            cNonaktif.Nilai = (semua.Count - aktif).ToString(); cNonaktif.Keterangan = "tidak dipantau";
+            cPenuh.Nilai = perluKosong.ToString(); cPenuh.Keterangan = "kapasitas ≥ 70%";
+            foreach (StatCard c in new[] { cTotal, cAktif, cNonaktif, cPenuh }) c.Invalidate();
+
+            lblJumlah.Text = "Menampilkan " + tampil.Count + " dari " + semua.Count + " data";
+            Susun();
+        }
+
+        // ===================================================
+        // CRUD (TERHUBUNG KE DATABASE)
+        // ===================================================
+        private void Tambah()
+        {
+            string nama; int tinggi; bool aktif;
+            using (FormTempatSampah f = new FormTempatSampah(null))
+            {
+                if (f.Munculkan(FindForm()) != DialogResult.OK) return;
+                nama = f.NamaLokasi; tinggi = f.TinggiCm; aktif = f.Aktif;
+            }
+
+            try
+            {
+                string kodeBaru = DataStore.BuatKode();
+                DataStore.Tambah(kodeBaru, nama, tinggi, aktif ? 1 : 0, namaUser);
+                Muat();
+                Notif.Tampil(FindForm(), "Data Tersimpan", "Tempat sampah baru berhasil ditambahkan ke database.", NotifType.Sukses);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Gagal menambah data ke database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void Ubah(TempatSampah t)
+        {
+            if (t == null) return;
+
+            using (FormTempatSampah f = new FormTempatSampah(t))
+            {
+                if (f.Munculkan(FindForm()) != DialogResult.OK) return;
+
+                try
+                {
+                    DataStore.Ubah(t.BinID, t.Kode, f.NamaLokasi, f.TinggiCm, f.Aktif ? 1 : 0, namaUser);
+                    Muat();
+                    Notif.Tampil(FindForm(), "Data Diperbarui", "Perubahan data berhasil disimpan ke database.", NotifType.Sukses);
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Gagal mengubah data di database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        private void Hapus(TempatSampah t)
+        {
+            if (t == null) return;
+
+            bool ya = Notif.Konfirmasi(FindForm(), "Hapus Data",
+                "Hapus \"" + t.NamaLokasi + "\" dari daftar? Data akan dihapus dari database.",
+                "Ya, Hapus", "Batal", NotifType.Peringatan);
+            if (!ya) return;
+
+            try
+            {
+                DataStore.Hapus(t.BinID, namaUser);
+                Muat();
+                Notif.Tampil(FindForm(), "Data Dihapus", "Tempat sampah berhasil dihapus dari database.", NotifType.Sukses);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Gagal menghapus data dari database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        // ===================================================
+        // TABEL: pil status + ikon aksi
+        // ===================================================
+        private static Rectangle AreaEdit(Rectangle sel)
+        {
+            return new Rectangle(sel.X + 12, sel.Y + sel.Height / 2 - 15, 30, 30);
+        }
+
+        private static Rectangle AreaHapus(Rectangle sel)
+        {
+            return new Rectangle(sel.X + 50, sel.Y + sel.Height / 2 - 15, 30, 30);
+        }
+
+        private void Dgv_CellPainting(object sender, DataGridViewCellPaintingEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            string kol = dgv.Columns[e.ColumnIndex].Name;
+            if (kol != "colStatus" && kol != "colAksi") return;
+
+            e.Handled = true;
+            e.Paint(e.CellBounds, DataGridViewPaintParts.Background |
+                                  DataGridViewPaintParts.Border |
+                                  DataGridViewPaintParts.SelectionBackground);
+
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            if (kol == "colStatus")
+            {
+                string teks = Convert.ToString(e.Value);
+                Pil.Gambar(g, e.CellBounds, teks, teks == "Aktif" ? Tema.HijauStatus : Tema.Abu);
+            }
+            else
+            {
+                GambarTombolIkon(g, AreaEdit(e.CellBounds), "\uE70F", Tema.Biru);
+                GambarTombolIkon(g, AreaHapus(e.CellBounds), "\uE74D", Tema.Merah);
+            }
+        }
+
+        private void GambarTombolIkon(Graphics g, Rectangle r, string glyph, Color warna)
+        {
+            using (GraphicsPath p = UI.RoundRect(r, 8))
+            using (SolidBrush bg = new SolidBrush(UI.Tint(warna, 90)))
+                g.FillPath(bg, p);
+
+            using (Font f = new Font(UI.IconFont, 11F))
+            using (SolidBrush b = new SolidBrush(warna))
+            using (StringFormat sf = new StringFormat
+            {
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center
+            })
+                g.DrawString(glyph, f, b, new RectangleF(r.X, r.Y, r.Width, r.Height), sf);
+        }
+
+        private int HitIkon(DataGridViewCellMouseEventArgs e)
+        {
+            Rectangle sel = new Rectangle(0, 0, dgv.Columns[e.ColumnIndex].Width, dgv.Rows[e.RowIndex].Height);
+            Point p = new Point(e.X, e.Y);
+            if (AreaEdit(sel).Contains(p)) return 1;
+            if (AreaHapus(sel).Contains(p)) return 2;
+            return 0;
+        }
+
+        private void Dgv_CellMouseMove(object sender, DataGridViewCellMouseEventArgs e)
+        {
+            bool tangan = e.RowIndex >= 0 && e.ColumnIndex >= 0 &&
+                          dgv.Columns[e.ColumnIndex].Name == "colAksi" && HitIkon(e) > 0;
+            dgv.Cursor = tangan ? Cursors.Hand : Cursors.Default;
+        }
+
+        private void Dgv_CellMouseClick(object sender, DataGridViewCellMouseEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            if (dgv.Columns[e.ColumnIndex].Name != "colAksi") return;
+
+            TempatSampah t = dgv.Rows[e.RowIndex].Tag as TempatSampah;
+            int aksi = HitIkon(e);
+            if (aksi == 1) Ubah(t);
+            else if (aksi == 2) Hapus(t);
+        }
+    }
+
+    // Popup tambah / ubah data
+    public class FormTempatSampah : Form
+    {
+        public string NamaLokasi { get; private set; }
+        public int TinggiCm { get; private set; }
+        public bool Aktif { get; private set; }
+
+        private readonly TempatSampah awal;
+        private TextBox txtKode, txtNama, txtTinggi;
+        private CheckBox chkAktif;
+        private Label lblError;
+        private Timer fade;
+
+        private readonly Color borderInput = Color.FromArgb(200, 210, 222);
+
+        public FormTempatSampah(TempatSampah data)
+        {
+            awal = data;
+
+            AutoScaleMode = AutoScaleMode.None;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            BackColor = Color.White;
+            DoubleBuffered = true;
+            Opacity = 0;
+            ClientSize = new Size(480, 476);
+
+            Controls.Add(new Label
+            {
+                Text = data == null ? "Tambah Tempat Sampah" : "Ubah Tempat Sampah",
+                Font = new Font("Segoe UI", 15F, FontStyle.Bold),
+                ForeColor = Tema.TeksGelap,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(28, 26, 424, 32)
+            });
+            Controls.Add(new Label
+            {
+                Text = "Lengkapi data lokasi tempat sampah di bawah ini.",
+                Font = new Font("Segoe UI", 9.5F),
+                ForeColor = Tema.TeksRedup,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(28, 60, 424, 22)
+            });
+
+            txtKode = new TextBox();
+            txtNama = new TextBox();
+            txtTinggi = new TextBox();
+            BuatKolom("Kode", txtKode, 98, true);
+            BuatKolom("Nama Lokasi", txtNama, 176, false);
+            BuatKolom("Tinggi Tong (cm)", txtTinggi, 254, false);
+
+            txtKode.Text = data == null ? DataStore.BuatKode() : data.Kode;
+            txtNama.Text = data == null ? "" : data.NamaLokasi;
+            txtTinggi.Text = data == null ? "40" : data.TinggiCm.ToString();
+            txtTinggi.MaxLength = 3;
+            txtTinggi.KeyPress += (s, e) =>
+            {
+                if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar)) e.Handled = true;
+            };
+
+            chkAktif = new CheckBox
+            {
+                Text = "Tempat sampah aktif (dipantau)",
+                Font = new Font("Segoe UI", 10F),
+                ForeColor = Tema.TeksGelap,
+                BackColor = Color.White,
+                AutoSize = false,
+                Checked = data == null || data.Aktif,
+                Bounds = new Rectangle(28, 340, 424, 28),
+                Cursor = Cursors.Hand
+            };
+            Controls.Add(chkAktif);
+
+            lblError = new Label
+            {
+                Font = new Font("Segoe UI", 9.5F),
+                ForeColor = Tema.Merah,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(28, 372, 424, 22)
+            };
+            Controls.Add(lblError);
+
+            Button btnSimpan = BuatTombol("Simpan", true, 180);
+            btnSimpan.Location = new Point(480 - 28 - 180, 408);
+            btnSimpan.Click += (s, e) => Simpan();
+            Controls.Add(btnSimpan);
+
+            Button btnBatal = BuatTombol("Batal", false, 130);
+            btnBatal.Location = new Point(btnSimpan.Left - 12 - 130, 408);
+            btnBatal.DialogResult = DialogResult.Cancel;
+            Controls.Add(btnBatal);
+
+            AcceptButton = btnSimpan;
+            CancelButton = btnBatal;
+            ActiveControl = txtNama;
+
+            using (GraphicsPath p = UI.RoundRect(new Rectangle(0, 0, Width, Height), 16))
+                Region = new Region(p);
+        }
+
+        private void BuatKolom(string judul, TextBox tb, int y, bool readOnly)
+        {
+            Controls.Add(new Label
+            {
+                Text = judul,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                ForeColor = Tema.TeksGelap,
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Bounds = new Rectangle(28, y, 424, 22)
+            });
+
+            Color isi = readOnly ? Color.FromArgb(243, 246, 244) : Color.White;
+            RoundedPanel box = new RoundedPanel
+            {
+                Radius = 10,
+                Border = borderInput,
+                Fill = isi,
+                Bounds = new Rectangle(28, y + 24, 424, 42),
+                Cursor = Cursors.IBeam
+            };
+
+            tb.BorderStyle = BorderStyle.None;
+            tb.Font = new Font("Segoe UI", 11F);
+            tb.BackColor = isi;
+            tb.ForeColor = readOnly ? Tema.TeksRedup : Tema.TeksGelap;
+            tb.ReadOnly = readOnly;
+            tb.TabStop = !readOnly;
+            tb.Width = 424 - 28;
+            tb.Location = new Point(14, (42 - tb.Height) / 2);
+            tb.GotFocus += (s, e) => { if (!readOnly) { box.Border = Tema.Hijau; box.Invalidate(); } };
+            tb.LostFocus += (s, e) => { box.Border = borderInput; box.Invalidate(); };
+            box.Click += (s, e) => tb.Focus();
+
+            box.Controls.Add(tb);
+            Controls.Add(box);
+        }
+
+        private Button BuatTombol(string teks, bool utama, int lebar)
+        {
+            Button b = new Button
+            {
+                Text = teks,
+                Size = new Size(lebar, 44),
+                Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                UseVisualStyleBackColor = false,
+                BackColor = utama ? Tema.Hijau : Color.White,
+                ForeColor = utama ? Color.White : Color.FromArgb(80, 95, 88)
+            };
+            b.FlatAppearance.BorderSize = 0;
+            UI.Bulatkan(b, 10, utama ? (Color?)null : Color.FromArgb(205, 215, 210));
+            return b;
+        }
+
+        private void Simpan()
+        {
+            string nama = txtNama.Text.Trim();
+            if (nama.Length < 3)
+            {
+                lblError.Text = "⚠  Nama lokasi minimal 3 karakter.";
+                txtNama.Focus();
+                return;
+            }
+            if (DataStore.NamaTerpakai(nama, awal != null ? awal.Kode : null))
+            {
+                lblError.Text = "⚠  Nama lokasi sudah digunakan.";
+                txtNama.Focus();
+                return;
+            }
+
+            int tinggi;
+            if (!int.TryParse(txtTinggi.Text.Trim(), out tinggi) || tinggi < 10 || tinggi > 200)
+            {
+                lblError.Text = "⚠  Tinggi tong harus berupa angka 10 – 200 cm.";
+                txtTinggi.Focus();
+                return;
+            }
+
+            NamaLokasi = nama;
+            TinggiCm = tinggi;
+            Aktif = chkAktif.Checked;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
+        public DialogResult Munculkan(IWin32Window pemilik)
+        {
+            Control c = pemilik as Control;
+            if (c != null)
+            {
+                Control atas = c.TopLevelControl ?? c;
+                Rectangle b = atas is Form ? atas.Bounds : atas.RectangleToScreen(atas.ClientRectangle);
+                Location = new Point(b.X + (b.Width - Width) / 2, b.Y + (b.Height - Height) / 2);
+            }
+            else
+            {
+                Rectangle area = Screen.PrimaryScreen.WorkingArea;
+                Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
+            }
+            return pemilik != null ? ShowDialog(pemilik) : ShowDialog();
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            fade = new Timer { Interval = 15 };
+            fade.Tick += (s, ev) =>
+            {
+                Opacity += 0.15;
+                if (Opacity >= 1) { Opacity = 1; fade.Stop(); }
+            };
+            fade.Start();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            using (Pen p = new Pen(Color.FromArgb(220, 228, 224), 1))
+                e.Graphics.DrawRectangle(p, 0, 0, Width - 1, Height - 1);
+        }
+    }
+}

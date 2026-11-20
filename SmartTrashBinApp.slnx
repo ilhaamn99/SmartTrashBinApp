@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="SmartTrashBin_DB.sql" />
+  </Folder>
+  <Project Path="SmartTrashBinApp/SmartTrashBinApp.csproj" Id="b20d6b87-df59-4297-8ec4-71f7712ff715" />
+</Solution>
