@@ -127,6 +127,8 @@ namespace SmartTrashBinApp
                 Font = new Font("Segoe UI", 10F, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false,
                 BackColor = utama ? warna : Color.White,
                 ForeColor = utama ? Color.White : Color.FromArgb(80, 95, 88)

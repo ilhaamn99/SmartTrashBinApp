@@ -90,7 +90,6 @@
             this.pnlCapacity.Name = "pnlCapacity";
             this.pnlCapacity.Size = new System.Drawing.Size(420, 160);
             this.pnlCapacity.TabIndex = 1;
-            this.pnlCapacity.Paint += new System.Windows.Forms.PaintEventHandler(this.pnlCapacity_Paint);
             // 
             // lblCapacityValue
             // 
@@ -101,7 +100,6 @@
             this.lblCapacityValue.Size = new System.Drawing.Size(113, 74);
             this.lblCapacityValue.TabIndex = 1;
             this.lblCapacityValue.Text = "0%";
-            this.lblCapacityValue.Click += new System.EventHandler(this.lblCapacityValue_Click);
             // 
             // lblCapacityTitle
             // 
@@ -161,7 +159,6 @@
             this.lblStatusValue.TabIndex = 4;
             this.lblStatusValue.Text = "NORMAL";
             this.lblStatusValue.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.lblStatusValue.Click += new System.EventHandler(this.label1_Click);
             // 
             // lblStatusTitle
             // 
@@ -171,7 +168,6 @@
             this.lblStatusTitle.Size = new System.Drawing.Size(211, 20);
             this.lblStatusTitle.TabIndex = 4;
             this.lblStatusTitle.Text = "STATUS TEMPAT SAMPAH";
-            this.lblStatusTitle.Click += new System.EventHandler(this.lblStatusTitle_Click);
             // 
             // lblLevelTitle
             // 

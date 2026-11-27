@@ -64,7 +64,6 @@
             this.lblHeaderTitle.Size = new System.Drawing.Size(269, 38);
             this.lblHeaderTitle.TabIndex = 1;
             this.lblHeaderTitle.Text = "SMART TRASH BIN";
-            this.lblHeaderTitle.Click += new System.EventHandler(this.lblHeaderTitle_Click);
             // 
             // lblHeaderSub
             // 

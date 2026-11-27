@@ -1,10 +1,8 @@
 ﻿using System;
-using System.Data;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
-using System.Data.SqlClient;
-
 
 namespace SmartTrashBinApp
 {
@@ -29,21 +27,19 @@ namespace SmartTrashBinApp
         private LevelBar pnlBar;
         private Timer tmrBar;
         private double barNow, barTarget;
-        private readonly UserRole peran;
-        private Label lblAkses;
+        private Button btnRefreshHistory;
 
         public Form1() : this(UserRole.Operator) { }
 
         public Form1(UserRole peran)
         {
-            this.peran = peran;
             InitializeComponent();
 
             ConfigureWindow();
             ConfigureHistoryTable();
             CreateExtraControls();
             StyleOnce();
-            TerapkanHakAkses();
+            AktifkanAksiUtama();
 
             Resize += (s, e) => ApplyDashboardLayout();
 
@@ -76,6 +72,24 @@ namespace SmartTrashBinApp
             dgvHistory.Columns.Add("colCapacity", "Kapasitas");
             dgvHistory.Columns.Add("colStatus", "Status");
             dgvHistory.Columns.Add("colAlarm", "Alarm");
+            dgvHistory.Columns.Add(new DataGridViewButtonColumn
+            {
+                Name = "colEdit",
+                HeaderText = "Ubah",
+                Text = "Ubah",
+                UseColumnTextForButtonValue = true,
+                FlatStyle = FlatStyle.Flat,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            });
+            dgvHistory.Columns.Add(new DataGridViewButtonColumn
+            {
+                Name = "colDelete",
+                HeaderText = "Hapus",
+                Text = "Hapus",
+                UseColumnTextForButtonValue = true,
+                FlatStyle = FlatStyle.Flat,
+                SortMode = DataGridViewColumnSortMode.NotSortable
+            });
 
             dgvHistory.AllowUserToAddRows = false;
             dgvHistory.AllowUserToResizeRows = false;
@@ -90,8 +104,10 @@ namespace SmartTrashBinApp
             dgvHistory.Columns["colTime"].FillWeight = 32;
             dgvHistory.Columns["colDistance"].FillWeight = 18;
             dgvHistory.Columns["colCapacity"].FillWeight = 18;
-            dgvHistory.Columns["colStatus"].FillWeight = 20;
-            dgvHistory.Columns["colAlarm"].FillWeight = 12;
+            dgvHistory.Columns["colStatus"].FillWeight = 18;
+            dgvHistory.Columns["colAlarm"].FillWeight = 10;
+            dgvHistory.Columns["colEdit"].FillWeight = 9;
+            dgvHistory.Columns["colDelete"].FillWeight = 9;
 
             dgvHistory.BackgroundColor = Color.White;
             dgvHistory.BorderStyle = BorderStyle.None;
@@ -186,8 +202,19 @@ namespace SmartTrashBinApp
             icoStat = MakeIcon(pnlStatus, "\uE946", orangeStatus);
             icoAlarm = MakeIcon(pnlAlarm, "\uE7BA", greenStatus);
 
-            // Tombol hapus riwayat dipindah ke baris judul riwayat
+            btnRefreshHistory = new Button
+            {
+                Text = "Refresh",
+                Enabled = true,
+                Visible = true
+            };
+            StyleButton(btnRefreshHistory, Color.White, green, green);
+            btnRefreshHistory.Click += (s, e) => MuatRiwayat();
+            Controls.Add(btnRefreshHistory);
+
             Controls.Add(btnClearHistory);
+            btnClearHistory.Enabled = true;
+            btnClearHistory.Visible = true;
             btnClearHistory.BringToFront();
 
             tmrBar = new Timer { Interval = 15 };
@@ -338,6 +365,8 @@ namespace SmartTrashBinApp
 
         private void StyleButton(Button b, Color back, Color fore, Color? border)
         {
+            b.Enabled = true;
+            b.Visible = true;
             b.BackColor = back;
             b.ForeColor = fore;
             b.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
@@ -351,31 +380,69 @@ namespace SmartTrashBinApp
         // ===================================================
         //  LAYOUT (hanya posisi & ukuran)
         // ===================================================
-        // Sesuaikan tampilan dengan hak akses peran yang login
-        private void TerapkanHakAkses()
+        private void AktifkanAksiUtama()
         {
-            bool bolehHapus = Auth.Bisa(peran, Izin.HapusRiwayat);
-            btnClearHistory.Visible = bolehHapus;
-
-            if (!bolehHapus)
-            {
-                lblAkses = new Label
-                {
-                    Text = "Hapus riwayat hanya untuk Admin",
-                    AutoSize = true,
-                    ForeColor = textMuted,
-                    BackColor = bg,
-                    Font = new Font("Segoe UI", 9F, FontStyle.Italic)
-                };
-                Controls.Add(lblAkses);
-            }
-
-            pnlSimulation.Enabled = Auth.Bisa(peran, Izin.JalankanSimulasi);
+            btnSimulate.Enabled = true;
+            btnSimulate.Visible = true;
+            btnReset.Enabled = true;
+            btnReset.Visible = true;
+            btnClearHistory.Enabled = true;
+            btnClearHistory.Visible = true;
+            btnRefreshHistory.Enabled = true;
+            btnRefreshHistory.Visible = true;
+            dgvHistory.Columns["colEdit"].Visible = true;
+            dgvHistory.Columns["colDelete"].Visible = true;
+            pnlSimulation.Enabled = true;
         }
 
         private void Form1_Load(object sender, EventArgs e)
         {
             ApplyDashboardLayout();
+            MuatRiwayat();
+        }
+
+        private void MuatRiwayat()
+        {
+            List<Pembacaan> riwayat = DataStore.Riwayat;
+            dgvHistory.Rows.Clear();
+
+            foreach (Pembacaan pembacaan in riwayat)
+            {
+                int index = dgvHistory.Rows.Add(
+                    pembacaan.Waktu.ToString("dd/MM/yyyy HH:mm:ss"),
+                    pembacaan.JarakCm + " cm",
+                    pembacaan.Kapasitas.ToString("F1") + "%",
+                    pembacaan.StatusText,
+                    pembacaan.Alarm ? "AKTIF" : "MATI",
+                    "Ubah",
+                    "Hapus");
+                dgvHistory.Rows[index].Tag = pembacaan;
+                WarnaiBarisRiwayat(dgvHistory.Rows[index], pembacaan);
+            }
+
+            dgvHistory.ClearSelection();
+            lblEmpty.Visible = riwayat.Count == 0;
+            if (riwayat.Count > 0)
+            {
+                TampilkanPembacaan(riwayat[0]);
+                dgvHistory.FirstDisplayedScrollingRowIndex = 0;
+            }
+        }
+
+        private void WarnaiBarisRiwayat(DataGridViewRow row, Pembacaan pembacaan)
+        {
+            row.Cells["colStatus"].Style.ForeColor = WarnaStatus(pembacaan.StatusText);
+            row.Cells["colStatus"].Style.Font = fBold;
+            row.Cells["colAlarm"].Style.ForeColor = pembacaan.Alarm ? redStatus : greenStatus;
+            row.Cells["colAlarm"].Style.Font = fBold;
+        }
+
+        private void TampilkanPembacaan(Pembacaan pembacaan)
+        {
+            lblCapacityValue.Text = pembacaan.Kapasitas.ToString("F1") + "%";
+            lblDistanceValue.Text = pembacaan.JarakCm + " cm";
+            lblStatusValue.Text = pembacaan.StatusText;
+            UpdateStatusDisplay(pembacaan.StatusText, pembacaan.Alarm, pembacaan.Kapasitas);
         }
 
         private void ApplyDashboardLayout()
@@ -443,20 +510,14 @@ namespace SmartTrashBinApp
             lblAlarmValue.SetBounds(20, 56, alarmW - 40, 42);
             lblAlarmInfo.SetBounds(20, 108, alarmW - 40, 40);
 
-            // ----- Riwayat: tombol Hapus ada di samping judul -----
+            // ----- Aksi riwayat berada di samping judul -----
             int ty = panelY + panelH + 14;
             lblHistoryHeading.Location = new Point(ox, ty);
 
             int tinggiTombol = 30;
-            btnClearHistory.SetBounds(
-                ox + lblHistoryHeading.PreferredSize.Width + 14,
-                ty + (lblHistoryHeading.Height - tinggiTombol) / 2,
-                130, tinggiTombol);
-
-            if (lblAkses != null)
-                lblAkses.Location = new Point(
-                    ox + lblHistoryHeading.PreferredSize.Width + 14,
-                    ty + (lblHistoryHeading.Height - lblAkses.Height) / 2);
+            int aksiX = ox + lblHistoryHeading.PreferredSize.Width + 14;
+            btnRefreshHistory.SetBounds(aksiX, ty, 90, tinggiTombol);
+            btnClearHistory.SetBounds(btnRefreshHistory.Right + 8, ty, 130, tinggiTombol);
 
             int minTabel = 140;
             int tableY = ty + 36;
@@ -550,57 +611,18 @@ namespace SmartTrashBinApp
             else if (kapasitas >= 70) { status = "HAMPIR PENUH"; alarmAktif = true; }
             else { status = "NORMAL"; alarmAktif = false; }
 
-            // ===================================================
-            // SIMPAN DATA KE DATABASE SQL SERVER MENGGUNAKAN STORED PROCEDURE
-            // ===================================================
             try
             {
-                using (SqlConnection conn = DatabaseConnection.GetConnection())
-                {
-                    conn.Open();
-                    using (SqlCommand cmd = new SqlCommand("sp_InsertMonitoring", conn))
-                    {
-                        cmd.CommandType = CommandType.StoredProcedure;
-
-                        // Mengirim parameter ke Stored Procedure sp_InsertMonitoring
-                        cmd.Parameters.AddWithValue("@JarakSensor", jarakSampah + " cm");
-                        cmd.Parameters.AddWithValue("@Kapasitas", kapasitas.ToString("F1") + "%");
-                        cmd.Parameters.AddWithValue("@Status", status);
-                        cmd.Parameters.AddWithValue("@Alarm", alarmAktif ? "AKTIF" : "MATI");
-
-                        cmd.ExecuteNonQuery(); // Eksekusi penyimpanan ke database
-                    }
-                }
+                DataStore.TambahRiwayat(jarakSampah, kapasitas, status, alarmAktif);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal menyimpan ke database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("Gagal menyimpan riwayat monitoring: " + ex.Message,
+                    "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
-            // Tampilkan ke UI/Dashboard
-            lblCapacityValue.Text = kapasitas.ToString("F1") + "%";
-            lblDistanceValue.Text = jarakSampah + " cm";
-            lblStatusValue.Text = status;
-            UpdateStatusDisplay(status, alarmAktif, kapasitas);
-
-            // Data terbaru di baris paling atas tabel riwayat aplikasi
-            dgvHistory.Rows.Insert(0,
-                DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"),
-                jarakSampah + " cm",
-                kapasitas.ToString("F1") + "%",
-                status,
-                alarmAktif ? "AKTIF" : "MATI");
-
-            DataGridViewRow row = dgvHistory.Rows[0];
-            row.Cells["colStatus"].Style.ForeColor = WarnaStatus(status);
-            row.Cells["colStatus"].Style.Font = fBold;
-            row.Cells["colAlarm"].Style.ForeColor = alarmAktif ? redStatus : greenStatus;
-            row.Cells["colAlarm"].Style.Font = fBold;
-
-            dgvHistory.ClearSelection();
-            dgvHistory.FirstDisplayedScrollingRowIndex = 0;
-            lblEmpty.Visible = false;
+            MuatRiwayat();
         }
 
         private void btnReset_Click(object sender, EventArgs e)
@@ -615,13 +637,6 @@ namespace SmartTrashBinApp
 
         private void btnClearHistory_Click(object sender, EventArgs e)
         {
-            if (!Auth.Bisa(peran, Izin.HapusRiwayat))
-            {
-                Notif.Tampil(Pemilik, "Akses Ditolak",
-                    "Hanya Admin yang dapat menghapus riwayat monitoring.", NotifType.Error);
-                return;
-            }
-
             if (dgvHistory.Rows.Count == 0)
             {
                 Notif.Tampil(Pemilik, "Informasi",
@@ -634,19 +649,180 @@ namespace SmartTrashBinApp
                 "Tindakan ini tidak dapat dibatalkan.",
                 "Ya, Hapus", "Batal", NotifType.Peringatan);
 
-            if (ya)
+            if (!ya) return;
+
+            try
             {
-                dgvHistory.Rows.Clear();
-                lblEmpty.Visible = true;
+                DataStore.HapusSemuaRiwayat();
+                MuatRiwayat();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Gagal menghapus riwayat monitoring: " + ex.Message,
+                    "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        // Handler berikut masih direferensikan oleh Form1.Designer.cs
-        private void pnlCapacity_Paint(object sender, PaintEventArgs e) { }
-        private void lblStatusTitle_Click(object sender, EventArgs e) { }
-        private void label1_Click(object sender, EventArgs e) { }
-        private void lblCapacityValue_Click(object sender, EventArgs e) { }
-        private void dgvHistory_CellContentClick(object sender, DataGridViewCellEventArgs e) { }
+        private void dgvHistory_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+
+            Pembacaan pembacaan = dgvHistory.Rows[e.RowIndex].Tag as Pembacaan;
+            if (pembacaan == null) return;
+
+            string kolom = dgvHistory.Columns[e.ColumnIndex].Name;
+            if (kolom == "colEdit")
+                UbahRiwayat(pembacaan);
+            else if (kolom == "colDelete")
+                HapusRiwayat(pembacaan);
+        }
+
+        private void UbahRiwayat(Pembacaan pembacaan)
+        {
+            using (FormEditPembacaan dialog = new FormEditPembacaan(pembacaan))
+            {
+                if (dialog.ShowDialog(Pemilik) != DialogResult.OK) return;
+
+                try
+                {
+                    DataStore.UbahRiwayat(dialog.Pembacaan);
+                    MuatRiwayat();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show("Gagal mengubah riwayat monitoring: " + ex.Message,
+                        "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
+        private void HapusRiwayat(Pembacaan pembacaan)
+        {
+            bool ya = Notif.Konfirmasi(Pemilik, "Hapus Pembacaan",
+                "Hapus pembacaan tanggal " + pembacaan.Waktu.ToString("dd/MM/yyyy HH:mm:ss") + "?",
+                "Ya, Hapus", "Batal", NotifType.Peringatan);
+            if (!ya) return;
+
+            try
+            {
+                DataStore.HapusRiwayat(pembacaan.LogID);
+                MuatRiwayat();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Gagal menghapus pembacaan monitoring: " + ex.Message,
+                    "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+    }
+
+    public class FormEditPembacaan : Form
+    {
+        private readonly DateTimePicker waktu;
+        private readonly NumericUpDown jarak;
+        private readonly NumericUpDown kapasitas;
+        private readonly ComboBox status;
+        private readonly CheckBox alarm;
+        private readonly int logId;
+
+        public Pembacaan Pembacaan
+        {
+            get
+            {
+                return new Pembacaan
+                {
+                    LogID = logId,
+                    Waktu = waktu.Value,
+                    JarakCm = (int)jarak.Value,
+                    Kapasitas = (double)kapasitas.Value,
+                    StatusText = Convert.ToString(status.SelectedItem),
+                    Alarm = alarm.Checked
+                };
+            }
+        }
+
+        public FormEditPembacaan(Pembacaan pembacaan)
+        {
+            logId = pembacaan.LogID;
+            Text = "Ubah Pembacaan Monitoring";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            StartPosition = FormStartPosition.CenterParent;
+            ShowInTaskbar = false;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            ClientSize = new Size(380, 365);
+            Font = new Font("Segoe UI", 9F);
+
+            Controls.Add(new Label { Text = "Waktu", AutoSize = true, Location = new Point(24, 18) });
+            waktu = new DateTimePicker
+            {
+                Format = DateTimePickerFormat.Custom,
+                CustomFormat = "dd/MM/yyyy HH:mm:ss",
+                Bounds = new Rectangle(24, 40, 332, 28),
+                Value = pembacaan.Waktu
+            };
+            Controls.Add(waktu);
+
+            Controls.Add(new Label { Text = "Jarak sensor (cm)", AutoSize = true, Location = new Point(24, 78) });
+            jarak = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 200,
+                DecimalPlaces = 0,
+                Bounds = new Rectangle(24, 100, 150, 28),
+                Value = Math.Max(0, Math.Min(200, pembacaan.JarakCm))
+            };
+            Controls.Add(jarak);
+
+            Controls.Add(new Label { Text = "Kapasitas (%)", AutoSize = true, Location = new Point(24, 138) });
+            kapasitas = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 100,
+                DecimalPlaces = 1,
+                Increment = 0.1M,
+                Bounds = new Rectangle(24, 160, 150, 28),
+                Value = (decimal)Math.Max(0, Math.Min(100, pembacaan.Kapasitas))
+            };
+            Controls.Add(kapasitas);
+
+            Controls.Add(new Label { Text = "Status", AutoSize = true, Location = new Point(24, 198) });
+            status = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Bounds = new Rectangle(24, 220, 200, 28)
+            };
+            status.Items.AddRange(new object[] { "NORMAL", "HAMPIR PENUH", "PENUH" });
+            if (!status.Items.Contains(pembacaan.StatusText)) status.Items.Add(pembacaan.StatusText);
+            status.SelectedItem = pembacaan.StatusText;
+            Controls.Add(status);
+
+            alarm = new CheckBox
+            {
+                Text = "Alarm aktif",
+                AutoSize = true,
+                Location = new Point(24, 260),
+                Checked = pembacaan.Alarm
+            };
+            Controls.Add(alarm);
+
+            Button simpan = new Button
+            {
+                Text = "Simpan",
+                DialogResult = DialogResult.OK,
+                Bounds = new Rectangle(196, 310, 160, 36)
+            };
+            Button batal = new Button
+            {
+                Text = "Batal",
+                DialogResult = DialogResult.Cancel,
+                Bounds = new Rectangle(24, 310, 150, 36)
+            };
+            Controls.Add(simpan);
+            Controls.Add(batal);
+            AcceptButton = simpan;
+            CancelButton = batal;
+        }
     }
 
     // Bar kepenuhan: track membulat, warna sesuai status, penanda 70% dan 90%

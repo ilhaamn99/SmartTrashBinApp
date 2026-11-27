@@ -17,7 +17,7 @@ namespace SmartTrashBinApp
         private StatCard cTotal, cAktif, cNonaktif, cPenuh;
         private RoundedPanel boxCari, kartuTabel;
         private TextBox txtCari;
-        private Button chipSemua, chipAktif, chipNonaktif, btnTambah;
+        private Button chipSemua, chipAktif, chipNonaktif, btnTambah, btnRefresh;
         private Label lblJumlah, lblKosong;
         private DataGridView dgv;
         private string filterStatus = "Semua";
@@ -101,12 +101,31 @@ namespace SmartTrashBinApp
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false
             };
             btnTambah.FlatAppearance.BorderSize = 0;
             btnTambah.Click += (s, e) => Tambah();
             UI.Bulatkan(btnTambah, 10);
             Controls.Add(btnTambah);
+
+            btnRefresh = new Button
+            {
+                Text = "Refresh",
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                BackColor = Color.White,
+                ForeColor = Tema.Hijau,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
+                UseVisualStyleBackColor = false
+            };
+            btnRefresh.FlatAppearance.BorderSize = 0;
+            btnRefresh.Click += (s, e) => Muat();
+            UI.Bulatkan(btnRefresh, 10, Tema.Hijau);
+            Controls.Add(btnRefresh);
 
             // Tabel di dalam kartu
             kartuTabel = new RoundedPanel { Radius = 16 };
@@ -160,6 +179,8 @@ namespace SmartTrashBinApp
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false
             };
             b.FlatAppearance.BorderSize = 0;
@@ -215,8 +236,9 @@ namespace SmartTrashBinApp
             chipNonaktif.Location = new Point(chipAktif.Right + 8, ty);
 
             btnTambah.SetBounds(pad + w - 160, ty, 160, 40);
+            btnRefresh.SetBounds(btnTambah.Left - 12 - 100, ty, 100, 40);
             lblJumlah.Location = new Point(
-                btnTambah.Left - 16 - lblJumlah.Width, ty + (40 - lblJumlah.Height) / 2);
+                btnRefresh.Left - 16 - lblJumlah.Width, ty + (40 - lblJumlah.Height) / 2);
 
             // Tabel
             int tabelY = ty + 40 + gap;
@@ -580,6 +602,8 @@ namespace SmartTrashBinApp
                 Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false,
                 BackColor = utama ? Tema.Hijau : Color.White,
                 ForeColor = utama ? Color.White : Color.FromArgb(80, 95, 88)
