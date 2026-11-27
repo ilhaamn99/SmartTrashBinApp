@@ -89,33 +89,58 @@ namespace SmartTrashBinApp
                     using (SqlConnection conn = DatabaseConnection.GetConnection())
                     {
                         conn.Open();
-                        string query = "SELECT Waktu, KodeTong, JarakCm, Kapasitas, StatusText, Alarm FROM MonitoringHistory ORDER BY Waktu DESC";
+                        // Nama kolom PERSIS seperti tabel MonitoringHistory versi baru
+                        string query = "SELECT Waktu, JarakSensor, Kapasitas, Status, Alarm FROM MonitoringHistory ORDER BY Waktu DESC";
                         using (SqlCommand cmd = new SqlCommand(query, conn))
                         {
                             using (SqlDataReader reader = cmd.ExecuteReader())
                             {
                                 while (reader.Read())
                                 {
-                                    list.Add(new Pembacaan
-                                    {
-                                        Waktu = Convert.ToDateTime(reader["Waktu"]),
-                                        KodeTong = reader["KodeTong"].ToString(),
-                                        JarakCm = Convert.ToInt32(reader["JarakCm"]),
-                                        Kapasitas = Convert.ToDouble(reader["Kapasitas"]),
-                                        StatusText = reader["StatusText"].ToString(),
-                                        Alarm = Convert.ToBoolean(reader["Alarm"])
-                                    });
+                                    Pembacaan p = new Pembacaan();
+                                    p.Waktu = Convert.ToDateTime(reader["Waktu"]);
+                                    // "12 cm" -> 12
+                                    p.JarakCm = (int)Math.Round(ParseAngka(reader["JarakSensor"].ToString()));
+                                    // "70.0%" -> 70.0
+                                    p.Kapasitas = ParseAngka(reader["Kapasitas"].ToString());
+                                    // Status sudah teks (NORMAL / HAMPIR PENUH / PENUH) -> tampilkan apa adanya
+                                    p.StatusText = reader["Status"].ToString();
+                                    // "AKTIF" -> true, selain itu false
+                                    string alarmTeks = reader["Alarm"].ToString().Trim().ToUpper();
+                                    p.Alarm = (alarmTeks == "AKTIF" || alarmTeks == "YA" || alarmTeks == "TRUE" || alarmTeks == "ON" || alarmTeks == "1");
+                                    // Tabel MonitoringHistory tidak menyimpan kode tong, isi "-" supaya tampilan tetap jalan
+                                    p.KodeTong = "-";
+                                    list.Add(p);
                                 }
                             }
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Abaikan jika tabel riwayat masih kosong
+                    System.Windows.Forms.MessageBox.Show("Gagal memuat riwayat monitoring: " + ex.Message, "Error Database", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
                 }
                 return list;
             }
+        }
+
+        // Helper: mengambil angka dari teks seperti "12 cm" atau "70.0%"
+        private static double ParseAngka(string teks)
+        {
+            if (string.IsNullOrWhiteSpace(teks)) return 0;
+
+            string angka = "";
+            foreach (char c in teks)
+            {
+                if (char.IsDigit(c) || c == '.' || c == ',')
+                    angka += c;
+                else if (angka.Length > 0)
+                    break; // ketemu huruf ('c' dari "cm" atau '%') -> berhenti
+            }
+
+            double nilai;
+            double.TryParse(angka.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nilai);
+            return nilai;
         }
 
         public static string BuatKode()
@@ -150,11 +175,11 @@ namespace SmartTrashBinApp
 
         public static Pembacaan Terakhir(string kode)
         {
-            Pembacaan hasil = null;
-            foreach (Pembacaan p in Riwayat)
-                if (p.KodeTong == kode && (hasil == null || p.Waktu > hasil.Waktu))
-                    hasil = p;
-            return hasil;
+            // MonitoringHistory tidak menyimpan KodeTong,
+            // jadi kembalikan pembacaan terbaru (baris pertama, sudah ORDER BY Waktu DESC)
+            List<Pembacaan> semua = Riwayat;
+            if (semua.Count > 0) return semua[0];
+            return null;
         }
 
         // ===================================================
