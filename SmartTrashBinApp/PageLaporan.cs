@@ -67,12 +67,14 @@ namespace SmartTrashBinApp
 
             btnTampil = new Button
             {
-                Text = "Tampilkan",
+                Text = "Refresh",
                 Font = new Font("Segoe UI", 10F, FontStyle.Bold),
                 BackColor = Tema.Hijau,
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false
             };
             btnTampil.FlatAppearance.BorderSize = 0;
@@ -87,6 +89,8 @@ namespace SmartTrashBinApp
                 ForeColor = Tema.Hijau,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false
             };
             btnEkspor.FlatAppearance.BorderSize = 0;

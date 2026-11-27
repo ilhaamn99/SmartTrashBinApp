@@ -28,13 +28,6 @@ namespace SmartTrashBinApp
         private readonly CultureInfo budaya = new CultureInfo("id-ID");
 
         private bool sidebarLipat = false;
-        // Saklar fitur: false = menu Monitoring hanya menampilkan halaman kosong
-        // (fokus presentasi Pertemuan 6). Ubah ke true saat masuk tahap Dashboard.
-        private static readonly bool MonitoringAktif = true;
-
-        // Saklar halaman lain: false = tampilkan halaman kosong "segera hadir"
-        private static readonly bool DataAktif = true;
-        private static readonly bool LaporanAktif = true;
 
         private readonly string namaUser;
         private readonly UserRole peran;
@@ -105,6 +98,8 @@ namespace SmartTrashBinApp
                 Size = new Size(48, 48),
                 Location = new Point(14, 12),
                 Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false
             };
             btnHamburger.FlatAppearance.BorderSize = 0;
@@ -219,11 +214,10 @@ namespace SmartTrashBinApp
             btnData = BuatMenu("\uE74D", "Data Tempat Sampah", 236);
             btnLaporan = BuatMenu("\uE8A5", "Laporan", 292);
 
-            // Menu yang tidak boleh diakses peran ini disembunyikan
-            bool bolehData = Auth.Bisa(peran, Izin.KelolaData);
-            btnData.Visible = bolehData;
-            btnLaporan.Visible = Auth.Bisa(peran, Izin.LihatLaporan);
-            btnLaporan.Top = bolehData ? 292 : 236;
+            btnData.Visible = true;
+            btnData.Enabled = true;
+            btnLaporan.Visible = true;
+            btnLaporan.Enabled = true;
 
             btnBeranda.Click += (s, e) => TampilkanBeranda();
             btnMonitoring.Click += (s, e) => TampilkanMonitoring();
@@ -238,6 +232,8 @@ namespace SmartTrashBinApp
                 Dock = DockStyle.Bottom,
                 Height = 60
             };
+            btnLogout.Visible = true;
+            btnLogout.Enabled = true;
             btnLogout.Click += BtnLogout_Click;
             sidebar.Controls.Add(btnLogout);
 
@@ -254,7 +250,9 @@ namespace SmartTrashBinApp
                 Judul = judul,
                 WarnaLatar = hijau,
                 Location = new Point(0, y),
-                Size = new Size(240, 52)
+                Size = new Size(240, 52),
+                Enabled = true,
+                Visible = true
             };
             sidebar.Controls.Add(b);
             return b;
@@ -363,15 +361,10 @@ namespace SmartTrashBinApp
                 "Pantau kapasitas, jarak sensor, dan status tempat sampah secara langsung.",
                 TampilkanMonitoring));
 
-            if (Auth.Bisa(peran, Izin.KelolaData))
-                kartu.Add(BuatKartu("\uE74D", biru, "Data Tempat Sampah",
-                    "Pengelolaan data tempat sampah akan dikembangkan pada tahap CRUD.",
-                    TampilkanData));
-
-            if (Auth.Bisa(peran, Izin.LihatLaporan))
-                kartu.Add(BuatKartu("\uE8A5", oranye, "Laporan",
-                    "Pembuatan laporan riwayat monitoring akan dikembangkan kemudian.",
-                    TampilkanLaporan));
+            kartu.Add(BuatKartu("\uE74D", biru, "Data Tempat Sampah",
+                "Kelola data master tempat sampah.", TampilkanData));
+            kartu.Add(BuatKartu("\uE8A5", oranye, "Laporan",
+                "Tinjau dan ekspor riwayat monitoring.", TampilkanLaporan));
 
             grid.Controls.Add(BuatBaris(kartu.ToArray()), 0, 0);
 
@@ -485,6 +478,8 @@ namespace SmartTrashBinApp
                 Cursor = Cursors.Hand,
                 Size = new Size(190, 42),
                 Location = new Point(32, 106),
+                Enabled = true,
+                Visible = true,
                 UseVisualStyleBackColor = false
             };
             buka.FlatAppearance.BorderSize = 0;
@@ -614,14 +609,6 @@ namespace SmartTrashBinApp
 
         private void TampilkanMonitoring()
         {
-            if (!MonitoringAktif)
-            {
-                TampilkanInfo("Monitoring",
-                    "Halaman dashboard monitoring akan dikembangkan pada tahap Dashboard.",
-                    "\uE7F4", btnMonitoring);
-                return;
-            }
-
             BersihkanKonten();
             lblJudul.Text = "Monitoring Smart Trash Bin";
             SetAktif(btnMonitoring);
@@ -675,41 +662,11 @@ namespace SmartTrashBinApp
 
         private void TampilkanData()
         {
-            if (!Auth.Bisa(peran, Izin.KelolaData))
-            {
-                Notif.Tampil(this, "Akses Ditolak",
-                    "Hanya Administrator yang dapat mengelola data tempat sampah.", NotifType.Error);
-                return;
-            }
-
-            if (!DataAktif)
-            {
-                TampilkanInfo("Data Tempat Sampah",
-                    "Menu ini disiapkan untuk pengembangan CRUD pada pertemuan berikutnya.",
-                    "\uE74D", btnData);
-                return;
-            }
-
             TampilkanHalaman("Data Tempat Sampah", btnData, new PageData(namaUser, peran));
         }
 
         private void TampilkanLaporan()
         {
-            if (!Auth.Bisa(peran, Izin.LihatLaporan))
-            {
-                Notif.Tampil(this, "Akses Ditolak",
-                    "Anda tidak memiliki akses ke halaman laporan.", NotifType.Error);
-                return;
-            }
-
-            if (!LaporanAktif)
-            {
-                TampilkanInfo("Laporan",
-                    "Menu laporan akan dikembangkan pada tahap Reports.",
-                    "\uE8A5", btnLaporan);
-                return;
-            }
-
             TampilkanHalaman("Laporan", btnLaporan, new PageLaporan());
         }
 

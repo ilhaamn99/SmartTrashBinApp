@@ -160,6 +160,8 @@ namespace SmartTrashBinApp
             btnLogin.Cursor = Cursors.Hand;
             btnLogin.Bounds = new Rectangle(x, 452, 235, 52);
             btnLogin.TabIndex = 3;
+            btnLogin.Enabled = true;
+            btnLogin.Visible = true;
             btnLogin.UseVisualStyleBackColor = false;
             Bulatkan(btnLogin, 10, null);
             pnlLogin.Controls.Add(btnLogin);
@@ -173,6 +175,8 @@ namespace SmartTrashBinApp
             btnCancel.Cursor = Cursors.Hand;
             btnCancel.Bounds = new Rectangle(x + 255, 452, 235, 52);
             btnCancel.TabIndex = 4;
+            btnCancel.Enabled = true;
+            btnCancel.Visible = true;
             btnCancel.UseVisualStyleBackColor = false;
             Bulatkan(btnCancel, 10, hijau);
             pnlLogin.Controls.Add(btnCancel);
@@ -454,8 +458,6 @@ namespace SmartTrashBinApp
             DialogResult = DialogResult.Cancel;
             Close();
         }
-
-        private void lblHeaderTitle_Click(object sender, EventArgs e) { }
 
         private void TampilPesan(string pesan)
         {

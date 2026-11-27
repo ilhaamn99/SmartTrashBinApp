@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Data;
 using System.Data.SqlClient;
+using System.Globalization;
 
 namespace SmartTrashBinApp
 {
@@ -24,6 +25,7 @@ namespace SmartTrashBinApp
 
     public class Pembacaan
     {
+        public int LogID;
         public DateTime Waktu;
         public string KodeTong;
         public int JarakCm;
@@ -89,33 +91,53 @@ namespace SmartTrashBinApp
                     using (SqlConnection conn = DatabaseConnection.GetConnection())
                     {
                         conn.Open();
-                        string query = "SELECT Waktu, KodeTong, JarakCm, Kapasitas, StatusText, Alarm FROM MonitoringHistory ORDER BY Waktu DESC";
-                        using (SqlCommand cmd = new SqlCommand(query, conn))
+                        using (SqlCommand cmd = new SqlCommand("sp_GetAllMonitoring", conn))
                         {
+                            cmd.CommandType = CommandType.StoredProcedure;
                             using (SqlDataReader reader = cmd.ExecuteReader())
                             {
                                 while (reader.Read())
                                 {
-                                    list.Add(new Pembacaan
-                                    {
-                                        Waktu = Convert.ToDateTime(reader["Waktu"]),
-                                        KodeTong = reader["KodeTong"].ToString(),
-                                        JarakCm = Convert.ToInt32(reader["JarakCm"]),
-                                        Kapasitas = Convert.ToDouble(reader["Kapasitas"]),
-                                        StatusText = reader["StatusText"].ToString(),
-                                        Alarm = Convert.ToBoolean(reader["Alarm"])
-                                    });
+                                    Pembacaan p = new Pembacaan();
+                                    p.LogID = Convert.ToInt32(reader["LogID"]);
+                                    p.Waktu = Convert.ToDateTime(reader["Waktu"]);
+                                    p.JarakCm = (int)Math.Round(ParseAngka(Convert.ToString(reader["JarakSensor"])));
+                                    p.Kapasitas = ParseAngka(Convert.ToString(reader["Kapasitas"]));
+                                    p.StatusText = Convert.ToString(reader["Status"]);
+                                    string alarmTeks = Convert.ToString(reader["Alarm"]).Trim().ToUpperInvariant();
+                                    p.Alarm = alarmTeks == "AKTIF" || alarmTeks == "YA" || alarmTeks == "TRUE" || alarmTeks == "ON" || alarmTeks == "1";
+                                    p.KodeTong = "-";
+                                    list.Add(p);
                                 }
                             }
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Abaikan jika tabel riwayat masih kosong
+                    System.Windows.Forms.MessageBox.Show("Gagal memuat riwayat monitoring: " + ex.Message, "Error Database", System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
                 }
                 return list;
             }
+        }
+
+        // Helper: mengambil angka dari teks seperti "12 cm" atau "70.0%"
+        private static double ParseAngka(string teks)
+        {
+            if (string.IsNullOrWhiteSpace(teks)) return 0;
+
+            string angka = "";
+            foreach (char c in teks)
+            {
+                if (char.IsDigit(c) || c == '.' || c == ',')
+                    angka += c;
+                else if (angka.Length > 0)
+                    break; // ketemu huruf ('c' dari "cm" atau '%') -> berhenti
+            }
+
+            double nilai;
+            double.TryParse(angka.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nilai);
+            return nilai;
         }
 
         public static string BuatKode()
@@ -150,11 +172,11 @@ namespace SmartTrashBinApp
 
         public static Pembacaan Terakhir(string kode)
         {
-            Pembacaan hasil = null;
-            foreach (Pembacaan p in Riwayat)
-                if (p.KodeTong == kode && (hasil == null || p.Waktu > hasil.Waktu))
-                    hasil = p;
-            return hasil;
+            // MonitoringHistory tidak menyimpan KodeTong,
+            // jadi kembalikan pembacaan terbaru (baris pertama, sudah ORDER BY Waktu DESC)
+            List<Pembacaan> semua = Riwayat;
+            if (semua.Count > 0) return semua[0];
+            return null;
         }
 
         // ===================================================
@@ -168,11 +190,11 @@ namespace SmartTrashBinApp
                 using (SqlCommand cmd = new SqlCommand("sp_InsertTrashBin", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.AddWithValue("@KodeBin", kode);
-                    cmd.Parameters.AddWithValue("@NamaLokasi", namaLokasi);
-                    cmd.Parameters.AddWithValue("@TinggiTong", tinggiCm);
-                    cmd.Parameters.AddWithValue("@StatusBin", status == 1 ? "Aktif" : "Nonaktif");
-                    cmd.Parameters.AddWithValue("@DiubahOleh", user);
+                    cmd.Parameters.Add("@KodeBin", SqlDbType.VarChar, 20).Value = kode;
+                    cmd.Parameters.Add("@NamaLokasi", SqlDbType.VarChar, 100).Value = namaLokasi;
+                    cmd.Parameters.Add("@TinggiTong", SqlDbType.Int).Value = tinggiCm;
+                    cmd.Parameters.Add("@StatusBin", SqlDbType.VarChar, 20).Value = status == 1 ? "Aktif" : "Nonaktif";
+                    cmd.Parameters.Add("@DiubahOleh", SqlDbType.VarChar, 50).Value = user;
                     cmd.ExecuteNonQuery();
                 }
             }
@@ -186,12 +208,12 @@ namespace SmartTrashBinApp
                 using (SqlCommand cmd = new SqlCommand("sp_UpdateTrashBin", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.AddWithValue("@BinID", binId);
-                    cmd.Parameters.AddWithValue("@KodeBin", kode);
-                    cmd.Parameters.AddWithValue("@NamaLokasi", namaLokasi);
-                    cmd.Parameters.AddWithValue("@TinggiTong", tinggiCm);
-                    cmd.Parameters.AddWithValue("@StatusBin", status == 1 ? "Aktif" : "Nonaktif");
-                    cmd.Parameters.AddWithValue("@DiubahOleh", user);
+                    cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = binId;
+                    cmd.Parameters.Add("@KodeBin", SqlDbType.VarChar, 20).Value = kode;
+                    cmd.Parameters.Add("@NamaLokasi", SqlDbType.VarChar, 100).Value = namaLokasi;
+                    cmd.Parameters.Add("@TinggiTong", SqlDbType.Int).Value = tinggiCm;
+                    cmd.Parameters.Add("@StatusBin", SqlDbType.VarChar, 20).Value = status == 1 ? "Aktif" : "Nonaktif";
+                    cmd.Parameters.Add("@DiubahOleh", SqlDbType.VarChar, 50).Value = user;
                     cmd.ExecuteNonQuery();
                 }
             }
@@ -205,10 +227,125 @@ namespace SmartTrashBinApp
                 using (SqlCommand cmd = new SqlCommand("sp_DeleteTrashBin", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.AddWithValue("@BinID", binId);
+                    cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = binId;
                     cmd.ExecuteNonQuery();
                 }
             }
+        }
+
+        public static void TambahRiwayat(int jarakCm, double kapasitas, string status, bool alarm)
+        {
+            using (SqlConnection conn = DatabaseConnection.GetConnection())
+            {
+                conn.Open();
+                using (SqlCommand cmd = new SqlCommand("sp_InsertMonitoring", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = jarakCm.ToString(CultureInfo.InvariantCulture) + " cm";
+                    cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
+                    cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = status;
+                    cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = alarm ? "AKTIF" : "MATI";
+                    cmd.ExecuteNonQuery();
+                }
+            }
+        }
+
+        public static void UbahRiwayat(Pembacaan pembacaan)
+        {
+            using (SqlConnection conn = DatabaseConnection.GetConnection())
+            {
+                conn.Open();
+                using (SqlCommand cmd = new SqlCommand("sp_UpdateMonitoring", conn))
+                {
+                    cmd.CommandType = CommandType.StoredProcedure;
+                    TambahkanParameterUpdateRiwayat(cmd, pembacaan);
+                    try
+                    {
+                        cmd.ExecuteNonQuery();
+                    }
+                    catch (SqlException ex)
+                    {
+                        if (ex.Number != 2812) throw;
+                        using (SqlCommand fallback = new SqlCommand(
+                            "UPDATE dbo.MonitoringHistory SET Waktu = @Waktu, JarakSensor = @JarakSensor, Kapasitas = @Kapasitas, Status = @Status, Alarm = @Alarm WHERE LogID = @LogID", conn))
+                        {
+                            TambahkanParameterUpdateRiwayat(fallback, pembacaan);
+                            fallback.ExecuteNonQuery();
+                        }
+                    }
+                }
+            }
+        }
+
+        public static void HapusRiwayat(int logId)
+        {
+            using (SqlConnection conn = DatabaseConnection.GetConnection())
+            {
+                conn.Open();
+                HapusRiwayat(conn, null, logId);
+            }
+        }
+
+        public static void HapusSemuaRiwayat()
+        {
+            using (SqlConnection conn = DatabaseConnection.GetConnection())
+            {
+                conn.Open();
+                List<int> logIds = new List<int>();
+                using (SqlCommand cmd = new SqlCommand("SELECT LogID FROM dbo.MonitoringHistory", conn))
+                using (SqlDataReader reader = cmd.ExecuteReader())
+                {
+                    while (reader.Read()) logIds.Add(reader.GetInt32(0));
+                }
+
+                using (SqlTransaction transaction = conn.BeginTransaction())
+                {
+                    try
+                    {
+                        foreach (int logId in logIds)
+                            HapusRiwayat(conn, transaction, logId);
+                        transaction.Commit();
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
+
+        private static void HapusRiwayat(SqlConnection conn, SqlTransaction transaction, int logId)
+        {
+            using (SqlCommand cmd = new SqlCommand("sp_DeleteMonitoring", conn, transaction))
+            {
+                cmd.CommandType = CommandType.StoredProcedure;
+                cmd.Parameters.Add("@LogID", SqlDbType.Int).Value = logId;
+                try
+                {
+                    cmd.ExecuteNonQuery();
+                }
+                catch (SqlException ex)
+                {
+                    if (ex.Number != 2812) throw;
+                    using (SqlCommand fallback = new SqlCommand(
+                        "DELETE FROM dbo.MonitoringHistory WHERE LogID = @LogID", conn, transaction))
+                    {
+                        fallback.Parameters.Add("@LogID", SqlDbType.Int).Value = logId;
+                        fallback.ExecuteNonQuery();
+                    }
+                }
+            }
+        }
+
+        private static void TambahkanParameterUpdateRiwayat(SqlCommand cmd, Pembacaan pembacaan)
+        {
+            cmd.Parameters.Add("@LogID", SqlDbType.Int).Value = pembacaan.LogID;
+            cmd.Parameters.Add("@Waktu", SqlDbType.DateTime).Value = pembacaan.Waktu;
+            cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = pembacaan.JarakCm.ToString(CultureInfo.InvariantCulture) + " cm";
+            cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = pembacaan.Kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
+            cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = pembacaan.StatusText;
+            cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = pembacaan.Alarm ? "AKTIF" : "MATI";
         }
     }
 }
