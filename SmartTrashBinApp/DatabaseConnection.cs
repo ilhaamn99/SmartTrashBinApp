@@ -7,8 +7,8 @@ namespace SmartTrashBinApp
 {
     internal class DatabaseConnection
     {
-        // String Koneksi ke SQL Server sesuai nama server laptopmu (L790V786\SQLSERVER2016) dan database kita
-        private static string connectionString = @"Server=LAPTOP-L790V786\SQLSERVER2016;Database=SmartTrashBinDB;Integrated Security=True;TrustServerCertificate=True;";
+        // String Koneksi ke SQL Server sesuai nama server laptopmu (HYPEG12\SQLSERVER2016) dan database kita
+        private static string connectionString = @"Server=HYPEG12\SQLSERVER2016;Database=SmartTrashBinDB;Integrated Security=True;";
 
         // Fungsi untuk mengembalikan objek SqlConnection
         public static SqlConnection GetConnection()
