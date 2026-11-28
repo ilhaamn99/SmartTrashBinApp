@@ -28,7 +28,7 @@ namespace SmartTrashBinApp
         public int LogID;
         public DateTime Waktu;
         public string KodeTong;
-        public int JarakCm;
+        public double JarakCm;      // desimal, contoh 12,5
         public double Kapasitas;
         public string StatusText;   // NORMAL / HAMPIR PENUH / PENUH
         public bool Alarm;
@@ -101,7 +101,7 @@ namespace SmartTrashBinApp
                                     Pembacaan p = new Pembacaan();
                                     p.LogID = Convert.ToInt32(reader["LogID"]);
                                     p.Waktu = Convert.ToDateTime(reader["Waktu"]);
-                                    p.JarakCm = (int)Math.Round(ParseAngka(Convert.ToString(reader["JarakSensor"])));
+                                    p.JarakCm = ParseAngka(Convert.ToString(reader["JarakSensor"]));
                                     p.Kapasitas = ParseAngka(Convert.ToString(reader["Kapasitas"]));
                                     p.StatusText = Convert.ToString(reader["Status"]);
                                     string alarmTeks = Convert.ToString(reader["Alarm"]).Trim().ToUpperInvariant();
@@ -121,7 +121,7 @@ namespace SmartTrashBinApp
             }
         }
 
-        // Helper: mengambil angka dari teks seperti "12 cm" atau "70.0%"
+        // Helper: mengambil angka dari teks seperti "12 cm", "12.5 cm" atau "70.0%"
         private static double ParseAngka(string teks)
         {
             if (string.IsNullOrWhiteSpace(teks)) return 0;
@@ -136,7 +136,7 @@ namespace SmartTrashBinApp
             }
 
             double nilai;
-            double.TryParse(angka.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out nilai);
+            double.TryParse(angka.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out nilai);
             return nilai;
         }
 
@@ -233,7 +233,7 @@ namespace SmartTrashBinApp
             }
         }
 
-        public static void TambahRiwayat(int jarakCm, double kapasitas, string status, bool alarm)
+        public static void TambahRiwayat(double jarakCm, double kapasitas, string status, bool alarm)
         {
             using (SqlConnection conn = DatabaseConnection.GetConnection())
             {
@@ -241,7 +241,7 @@ namespace SmartTrashBinApp
                 using (SqlCommand cmd = new SqlCommand("sp_InsertMonitoring", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = jarakCm.ToString(CultureInfo.InvariantCulture) + " cm";
+                    cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = jarakCm.ToString("0.0", CultureInfo.InvariantCulture) + " cm";
                     cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
                     cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = status;
                     cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = alarm ? "AKTIF" : "MATI";
@@ -342,7 +342,7 @@ namespace SmartTrashBinApp
         {
             cmd.Parameters.Add("@LogID", SqlDbType.Int).Value = pembacaan.LogID;
             cmd.Parameters.Add("@Waktu", SqlDbType.DateTime).Value = pembacaan.Waktu;
-            cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = pembacaan.JarakCm.ToString(CultureInfo.InvariantCulture) + " cm";
+            cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = pembacaan.JarakCm.ToString("0.0", CultureInfo.InvariantCulture) + " cm";
             cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = pembacaan.Kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
             cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = pembacaan.StatusText;
             cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = pembacaan.Alarm ? "AKTIF" : "MATI";

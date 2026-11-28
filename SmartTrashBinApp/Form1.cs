@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace SmartTrashBinApp
@@ -20,6 +21,9 @@ namespace SmartTrashBinApp
         private readonly Color inputBorder = Color.FromArgb(200, 210, 222);
 
         private readonly Font fBold = new Font("Segoe UI", 9F, FontStyle.Bold);
+
+        // Format tampilan angka: koma sebagai pemisah desimal (12,5)
+        private static readonly CultureInfo Indo = new CultureInfo("id-ID");
 
         private Label lblHistoryHeading, lblLegend, lblHint, lblEmpty, lblUnit;
         private Label icoCap, icoDist, icoStat, icoAlarm;
@@ -160,7 +164,7 @@ namespace SmartTrashBinApp
 
             lblHint = new Label
             {
-                Text = "Jarak sensor (0 – 40 cm)",
+                Text = "Jarak sensor (0 – 40 cm, boleh desimal)",
                 AutoSize = true,
                 ForeColor = textMuted,
                 BackColor = Color.White,
@@ -233,10 +237,25 @@ namespace SmartTrashBinApp
                 pnlBar.Nilai = barNow;
             };
 
+            // Hanya angka dan satu pemisah desimal. Titik otomatis menjadi koma.
             txtDistance.KeyPress += (s, e) =>
             {
-                if (!char.IsControl(e.KeyChar) && !char.IsDigit(e.KeyChar))
-                    e.Handled = true;
+                if (char.IsControl(e.KeyChar) || char.IsDigit(e.KeyChar)) return;
+
+                if (e.KeyChar == ',' || e.KeyChar == '.')
+                {
+                    bool sudahAdaKoma = txtDistance.Text.Contains(",");
+                    bool menimpaKoma = txtDistance.SelectedText.Contains(",");
+                    if (sudahAdaKoma && !menimpaKoma)
+                    {
+                        e.Handled = true;
+                        return;
+                    }
+                    e.KeyChar = ',';
+                    return;
+                }
+
+                e.Handled = true;
             };
             txtDistance.KeyDown += (s, e) =>
             {
@@ -320,8 +339,8 @@ namespace SmartTrashBinApp
             txtDistance.BorderStyle = BorderStyle.None;
             txtDistance.BackColor = Color.White;
             txtDistance.ForeColor = textDark;
-            txtDistance.MaxLength = 3;
-            UI.SetPlaceholder(txtDistance, "contoh: 12");
+            txtDistance.MaxLength = 5; // contoh: 40,0
+            UI.SetPlaceholder(txtDistance, "contoh: 12,5");
 
             lblAlarmValue.AutoSize = false;
             lblAlarmValue.Font = new Font("Segoe UI", 14F, FontStyle.Bold);
@@ -410,8 +429,8 @@ namespace SmartTrashBinApp
             {
                 int index = dgvHistory.Rows.Add(
                     pembacaan.Waktu.ToString("dd/MM/yyyy HH:mm:ss"),
-                    pembacaan.JarakCm + " cm",
-                    pembacaan.Kapasitas.ToString("F1") + "%",
+                    FormatJarak(pembacaan.JarakCm),
+                    FormatKapasitas(pembacaan.Kapasitas),
                     pembacaan.StatusText,
                     pembacaan.Alarm ? "AKTIF" : "MATI",
                     "Ubah",
@@ -429,6 +448,16 @@ namespace SmartTrashBinApp
             }
         }
 
+        private static string FormatJarak(double jarakCm)
+        {
+            return jarakCm.ToString("0.0", Indo) + " cm";
+        }
+
+        private static string FormatKapasitas(double kapasitas)
+        {
+            return kapasitas.ToString("F1", Indo) + "%";
+        }
+
         private void WarnaiBarisRiwayat(DataGridViewRow row, Pembacaan pembacaan)
         {
             row.Cells["colStatus"].Style.ForeColor = WarnaStatus(pembacaan.StatusText);
@@ -439,8 +468,8 @@ namespace SmartTrashBinApp
 
         private void TampilkanPembacaan(Pembacaan pembacaan)
         {
-            lblCapacityValue.Text = pembacaan.Kapasitas.ToString("F1") + "%";
-            lblDistanceValue.Text = pembacaan.JarakCm + " cm";
+            lblCapacityValue.Text = FormatKapasitas(pembacaan.Kapasitas);
+            lblDistanceValue.Text = FormatJarak(pembacaan.JarakCm);
             lblStatusValue.Text = pembacaan.StatusText;
             UpdateStatusDisplay(pembacaan.StatusText, pembacaan.Alarm, pembacaan.Kapasitas);
         }
@@ -547,6 +576,11 @@ namespace SmartTrashBinApp
             lblEmpty.Visible = dgvHistory.Rows.Count == 0;
         }
 
+        private void pnlCapacity_Paint(object sender, PaintEventArgs e)
+        {
+
+        }
+
         private void UpdateStatusDisplay(string status, bool alarmAktif, double kapasitas)
         {
             Color warna = WarnaStatus(status);
@@ -582,13 +616,15 @@ namespace SmartTrashBinApp
 
         private void btnSimulate_Click(object sender, EventArgs e)
         {
-            const int tinggiTempatSampah = 40;
+            const double tinggiTempatSampah = 40.0;
 
-            int jarakSampah;
-            if (!int.TryParse(txtDistance.Text, out jarakSampah))
+            // Terima "12,5" maupun "12.5"
+            string teks = txtDistance.Text.Trim().Replace(',', '.');
+            double jarakSampah;
+            if (!double.TryParse(teks, NumberStyles.Float, CultureInfo.InvariantCulture, out jarakSampah))
             {
                 Notif.Tampil(Pemilik, "Input Tidak Valid",
-                    "Masukkan jarak dalam angka bulat.", NotifType.Peringatan);
+                    "Masukkan jarak dalam angka, contoh: 12 atau 12,5.", NotifType.Peringatan);
                 txtDistance.Focus();
                 return;
             }
@@ -601,8 +637,10 @@ namespace SmartTrashBinApp
                 return;
             }
 
+            jarakSampah = Math.Round(jarakSampah, 1);
+
             double kapasitas = (tinggiTempatSampah - jarakSampah)
-                                   / (double)tinggiTempatSampah * 100;
+                                   / tinggiTempatSampah * 100;
 
             string status;
             bool alarmAktif;
@@ -733,7 +771,7 @@ namespace SmartTrashBinApp
                 {
                     LogID = logId,
                     Waktu = waktu.Value,
-                    JarakCm = (int)jarak.Value,
+                    JarakCm = (double)jarak.Value,
                     Kapasitas = (double)kapasitas.Value,
                     StatusText = Convert.ToString(status.SelectedItem),
                     Alarm = alarm.Checked
@@ -768,9 +806,10 @@ namespace SmartTrashBinApp
             {
                 Minimum = 0,
                 Maximum = 200,
-                DecimalPlaces = 0,
+                DecimalPlaces = 1,
+                Increment = 0.1M,
                 Bounds = new Rectangle(24, 100, 150, 28),
-                Value = Math.Max(0, Math.Min(200, pembacaan.JarakCm))
+                Value = (decimal)Math.Round(Math.Max(0, Math.Min(200, pembacaan.JarakCm)), 1)
             };
             Controls.Add(jarak);
 
@@ -782,7 +821,7 @@ namespace SmartTrashBinApp
                 DecimalPlaces = 1,
                 Increment = 0.1M,
                 Bounds = new Rectangle(24, 160, 150, 28),
-                Value = (decimal)Math.Max(0, Math.Min(100, pembacaan.Kapasitas))
+                Value = (decimal)Math.Round(Math.Max(0, Math.Min(100, pembacaan.Kapasitas)), 1)
             };
             Controls.Add(kapasitas);
 

@@ -90,6 +90,7 @@
             this.pnlCapacity.Name = "pnlCapacity";
             this.pnlCapacity.Size = new System.Drawing.Size(420, 160);
             this.pnlCapacity.TabIndex = 1;
+            this.pnlCapacity.Paint += new System.Windows.Forms.PaintEventHandler(this.pnlCapacity_Paint);
             // 
             // lblCapacityValue
             // 
