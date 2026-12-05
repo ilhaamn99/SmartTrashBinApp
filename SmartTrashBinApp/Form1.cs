@@ -33,6 +33,13 @@ namespace SmartTrashBinApp
         private double barNow, barTarget;
         private Button btnRefreshHistory;
 
+        // BARU: pemilihan tempat sampah
+        private ComboBox cmbBin;
+        private Label lblPilihBin;
+        private List<TempatSampah> daftarBin = new List<TempatSampah>();
+        private List<Pembacaan> riwayatCache = new List<Pembacaan>();
+        private bool sedangMuatBin = false;
+
         public Form1() : this(UserRole.Operator) { }
 
         public Form1(UserRole peran)
@@ -72,6 +79,7 @@ namespace SmartTrashBinApp
         {
             dgvHistory.Columns.Clear();
             dgvHistory.Columns.Add("colTime", "Waktu");
+            dgvHistory.Columns.Add("colLokasi", "Lokasi");          // BARU
             dgvHistory.Columns.Add("colDistance", "Jarak Sensor");
             dgvHistory.Columns.Add("colCapacity", "Kapasitas");
             dgvHistory.Columns.Add("colStatus", "Status");
@@ -105,13 +113,14 @@ namespace SmartTrashBinApp
             dgvHistory.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             dgvHistory.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
 
-            dgvHistory.Columns["colTime"].FillWeight = 32;
-            dgvHistory.Columns["colDistance"].FillWeight = 18;
-            dgvHistory.Columns["colCapacity"].FillWeight = 18;
-            dgvHistory.Columns["colStatus"].FillWeight = 18;
-            dgvHistory.Columns["colAlarm"].FillWeight = 10;
-            dgvHistory.Columns["colEdit"].FillWeight = 9;
-            dgvHistory.Columns["colDelete"].FillWeight = 9;
+            dgvHistory.Columns["colTime"].FillWeight = 24;
+            dgvHistory.Columns["colLokasi"].FillWeight = 26;
+            dgvHistory.Columns["colDistance"].FillWeight = 14;
+            dgvHistory.Columns["colCapacity"].FillWeight = 14;
+            dgvHistory.Columns["colStatus"].FillWeight = 16;
+            dgvHistory.Columns["colAlarm"].FillWeight = 9;
+            dgvHistory.Columns["colEdit"].FillWeight = 8;
+            dgvHistory.Columns["colDelete"].FillWeight = 8;
 
             dgvHistory.BackgroundColor = Color.White;
             dgvHistory.BorderStyle = BorderStyle.None;
@@ -161,6 +170,33 @@ namespace SmartTrashBinApp
             pnlBar = new LevelBar { Height = 18 };
             pnlBar.Warna = greenStatus;
             Controls.Add(pnlBar);
+
+            // ----- BARU: pilih tempat sampah -----
+            lblPilihBin = new Label
+            {
+                Text = "Pilih tempat sampah",
+                AutoSize = true,
+                ForeColor = textMuted,
+                BackColor = Color.White,
+                Font = new Font("Segoe UI", 9F)
+            };
+            pnlSimulation.Controls.Add(lblPilihBin);
+
+            cmbBin = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 10.5F),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.White,
+                ForeColor = textDark
+            };
+            cmbBin.SelectedIndexChanged += (s, e) =>
+            {
+                if (sedangMuatBin) return;
+                UpdateHintBin();
+                TampilkanTerakhirBinTerpilih();
+            };
+            pnlSimulation.Controls.Add(cmbBin);
 
             lblHint = new Label
             {
@@ -213,7 +249,11 @@ namespace SmartTrashBinApp
                 Visible = true
             };
             StyleButton(btnRefreshHistory, Color.White, green, green);
-            btnRefreshHistory.Click += (s, e) => MuatRiwayat();
+            btnRefreshHistory.Click += (s, e) =>
+            {
+                MuatTempatSampah();
+                MuatRiwayat();
+            };
             Controls.Add(btnRefreshHistory);
 
             Controls.Add(btnClearHistory);
@@ -417,18 +457,94 @@ namespace SmartTrashBinApp
         private void Form1_Load(object sender, EventArgs e)
         {
             ApplyDashboardLayout();
+            MuatTempatSampah();
             MuatRiwayat();
+        }
+
+        // ===================================================
+        //  TEMPAT SAMPAH TERPILIH (BARU)
+        // ===================================================
+        private void MuatTempatSampah()
+        {
+            TempatSampah lama = BinTerpilih();
+            int idLama = lama != null ? lama.BinID : 0;
+
+            sedangMuatBin = true;
+            try
+            {
+                daftarBin = DataStore.Tong.FindAll(t => t.Aktif); // hanya bin aktif
+                cmbBin.Items.Clear();
+                foreach (TempatSampah t in daftarBin)
+                    cmbBin.Items.Add(t.Kode + " - " + t.NamaLokasi);
+
+                int pilih = daftarBin.FindIndex(t => t.BinID == idLama);
+                if (pilih < 0 && cmbBin.Items.Count > 0) pilih = 0;
+                cmbBin.SelectedIndex = pilih; // -1 jika kosong
+            }
+            finally
+            {
+                sedangMuatBin = false;
+            }
+
+            UpdateHintBin();
+        }
+
+        private TempatSampah BinTerpilih()
+        {
+            if (cmbBin == null) return null;
+            int i = cmbBin.SelectedIndex;
+            return (i >= 0 && i < daftarBin.Count) ? daftarBin[i] : null;
+        }
+
+        private void UpdateHintBin()
+        {
+            TempatSampah bin = BinTerpilih();
+            int tinggi = bin != null && bin.TinggiCm > 0 ? bin.TinggiCm : 40;
+            lblHint.Text = bin == null
+                ? "Belum ada tempat sampah aktif"
+                : "Jarak sensor (0 – " + tinggi + " cm, boleh desimal)";
+        }
+
+        private void TampilkanTerakhirBinTerpilih()
+        {
+            TempatSampah bin = BinTerpilih();
+
+            if (bin == null)
+            {
+                if (riwayatCache.Count > 0) TampilkanPembacaan(riwayatCache[0]);
+                return;
+            }
+
+            Pembacaan p = riwayatCache.Find(x => x.BinID == bin.BinID); // cache sudah urut terbaru
+            if (p != null)
+            {
+                TampilkanPembacaan(p);
+            }
+            else
+            {
+                lblCapacityValue.Text = "0%";
+                lblDistanceValue.Text = bin.TinggiCm + " cm";
+                lblStatusValue.Text = "NORMAL";
+                UpdateStatusDisplay("NORMAL", false, 0);
+            }
+        }
+
+        private static string LokasiTeks(Pembacaan p)
+        {
+            if (string.IsNullOrEmpty(p.KodeTong) || p.KodeTong == "-") return "-";
+            return p.KodeTong + " - " + p.NamaLokasi;
         }
 
         private void MuatRiwayat()
         {
-            List<Pembacaan> riwayat = DataStore.Riwayat;
+            riwayatCache = DataStore.Riwayat;
             dgvHistory.Rows.Clear();
 
-            foreach (Pembacaan pembacaan in riwayat)
+            foreach (Pembacaan pembacaan in riwayatCache)
             {
                 int index = dgvHistory.Rows.Add(
                     pembacaan.Waktu.ToString("dd/MM/yyyy HH:mm:ss"),
+                    LokasiTeks(pembacaan),
                     FormatJarak(pembacaan.JarakCm),
                     FormatKapasitas(pembacaan.Kapasitas),
                     pembacaan.StatusText,
@@ -440,12 +556,11 @@ namespace SmartTrashBinApp
             }
 
             dgvHistory.ClearSelection();
-            lblEmpty.Visible = riwayat.Count == 0;
-            if (riwayat.Count > 0)
-            {
-                TampilkanPembacaan(riwayat[0]);
+            lblEmpty.Visible = riwayatCache.Count == 0;
+            if (riwayatCache.Count > 0)
                 dgvHistory.FirstDisplayedScrollingRowIndex = 0;
-            }
+
+            TampilkanTerakhirBinTerpilih();
         }
 
         private static string FormatJarak(double jarakCm)
@@ -513,9 +628,9 @@ namespace SmartTrashBinApp
             lblLegend.Location = new Point(ox + w - lblLegend.Width, levelY + 4);
             pnlBar.SetBounds(ox, levelY + 28, w, 18);
 
-            // ----- Simulasi & alarm (tinggi 158) -----
+            // ----- Simulasi & alarm (tinggi 176) -----
             int panelY = levelY + 28 + 18 + 14;
-            int panelH = 158;
+            int panelH = 176;
             int areaW = w - gap;
             int simW = areaW / 2;
             int alarmW = areaW - simW;
@@ -523,21 +638,31 @@ namespace SmartTrashBinApp
             pnlSimulation.SetBounds(ox, panelY, simW, panelH);
             pnlAlarm.SetBounds(ox + simW + gap, panelY, alarmW, panelH);
 
-            lblSimulationTitle.Location = new Point(20, 12);
-            lblHint.Location = new Point(20, 40);
+            lblSimulationTitle.Location = new Point(20, 10);
 
-            boxDistance.SetBounds(20, 62, 220, 38);
-            txtDistance.Width = 220 - 14 - 44;
+            lblPilihBin.Location = new Point(20, 38);
+            cmbBin.SetBounds(20, 58, Math.Min(Math.Max(220, simW - 40), 420), 30);
+
+            lblHint.Location = new Point(20, 96);
+
+            // Kotak input + tombol dihitung dari lebar panel agar tidak keluar layout
+            int boxW = 170;
+            boxDistance.SetBounds(20, 118, boxW, 38);
+            txtDistance.Width = boxW - 14 - 44;
             txtDistance.Location = new Point(14, (38 - txtDistance.Height) / 2);
-            lblUnit.Location = new Point(220 - 14 - lblUnit.Width, (38 - lblUnit.Height) / 2);
+            lblUnit.Location = new Point(boxW - 14 - lblUnit.Width, (38 - lblUnit.Height) / 2);
 
-            btnSimulate.SetBounds(20, 110, 170, 38);
-            btnReset.SetBounds(202, 110, 90, 38);
+            int btnX = 20 + boxW + 12;
+            int btnAvail = simW - 20 - btnX;          // sisa lebar sampai tepi kanan (margin 20)
+            int resetW = 74, btnGap = 8;
+            int simBtnW = Math.Max(100, btnAvail - resetW - btnGap);
+            btnSimulate.SetBounds(btnX, 118, simBtnW, 38);
+            btnReset.SetBounds(btnSimulate.Right + btnGap, 118, resetW, 38);
 
-            lblAlarmTitle.Location = new Point(20, 12);
+            lblAlarmTitle.Location = new Point(20, 10);
             icoAlarm.Location = new Point(alarmW - 20 - 34, 10);
-            lblAlarmValue.SetBounds(20, 56, alarmW - 40, 42);
-            lblAlarmInfo.SetBounds(20, 108, alarmW - 40, 40);
+            lblAlarmValue.SetBounds(20, 58, alarmW - 40, 46);
+            lblAlarmInfo.SetBounds(20, 114, alarmW - 40, 50);
 
             // ----- Aksi riwayat berada di samping judul -----
             int ty = panelY + panelH + 14;
@@ -616,7 +741,18 @@ namespace SmartTrashBinApp
 
         private void btnSimulate_Click(object sender, EventArgs e)
         {
-            const double tinggiTempatSampah = 40.0;
+            // BARU: wajib memilih tempat sampah
+            TempatSampah bin = BinTerpilih();
+            if (bin == null)
+            {
+                Notif.Tampil(Pemilik, "Pilih Tempat Sampah",
+                    "Pilih tempat sampah terlebih dahulu. Jika daftar kosong, aktifkan atau tambah tempat sampah di menu Data Tempat Sampah.",
+                    NotifType.Peringatan);
+                cmbBin.Focus();
+                return;
+            }
+
+            double tinggiTempatSampah = bin.TinggiCm > 0 ? bin.TinggiCm : 40.0;
 
             // Terima "12,5" maupun "12.5"
             string teks = txtDistance.Text.Trim().Replace(',', '.');
@@ -632,7 +768,8 @@ namespace SmartTrashBinApp
             if (jarakSampah < 0 || jarakSampah > tinggiTempatSampah)
             {
                 Notif.Tampil(Pemilik, "Input Tidak Valid",
-                    "Jarak harus antara 0 sampai 40 cm.", NotifType.Peringatan);
+                    "Jarak harus antara 0 sampai " + tinggiTempatSampah.ToString("0.#", Indo) + " cm.",
+                    NotifType.Peringatan);
                 txtDistance.Focus();
                 return;
             }
@@ -651,7 +788,7 @@ namespace SmartTrashBinApp
 
             try
             {
-                DataStore.TambahRiwayat(jarakSampah, kapasitas, status, alarmAktif);
+                DataStore.TambahRiwayat(bin.BinID, jarakSampah, kapasitas, status, alarmAktif);
             }
             catch (Exception ex)
             {
@@ -666,10 +803,7 @@ namespace SmartTrashBinApp
         private void btnReset_Click(object sender, EventArgs e)
         {
             txtDistance.Clear();
-            lblCapacityValue.Text = "0%";
-            lblDistanceValue.Text = "40 cm";
-            lblStatusValue.Text = "NORMAL";
-            UpdateStatusDisplay("NORMAL", false, 0);
+            TampilkanTerakhirBinTerpilih();
             txtDistance.Focus();
         }
 
@@ -717,7 +851,9 @@ namespace SmartTrashBinApp
 
         private void UbahRiwayat(Pembacaan pembacaan)
         {
-            using (FormEditPembacaan dialog = new FormEditPembacaan(pembacaan))
+            List<TempatSampah> semuaBin = DataStore.Tong.FindAll(t => !t.IsDeleted);
+
+            using (FormEditPembacaan dialog = new FormEditPembacaan(pembacaan, semuaBin))
             {
                 if (dialog.ShowDialog(Pemilik) != DialogResult.OK) return;
 
@@ -756,6 +892,7 @@ namespace SmartTrashBinApp
 
     public class FormEditPembacaan : Form
     {
+        private readonly ComboBox lokasi;
         private readonly DateTimePicker waktu;
         private readonly NumericUpDown jarak;
         private readonly NumericUpDown kapasitas;
@@ -763,13 +900,25 @@ namespace SmartTrashBinApp
         private readonly CheckBox alarm;
         private readonly int logId;
 
+        // Item untuk ComboBox lokasi
+        private class BinItem
+        {
+            public TempatSampah Bin;
+            public override string ToString()
+            {
+                return Bin.Kode + " - " + Bin.NamaLokasi + (Bin.Aktif ? "" : " (Nonaktif)");
+            }
+        }
+
         public Pembacaan Pembacaan
         {
             get
             {
+                BinItem item = lokasi.SelectedItem as BinItem;
                 return new Pembacaan
                 {
                     LogID = logId,
+                    BinID = item != null ? item.Bin.BinID : 0,
                     Waktu = waktu.Value,
                     JarakCm = (double)jarak.Value,
                     Kapasitas = (double)kapasitas.Value,
@@ -779,7 +928,7 @@ namespace SmartTrashBinApp
             }
         }
 
-        public FormEditPembacaan(Pembacaan pembacaan)
+        public FormEditPembacaan(Pembacaan pembacaan, List<TempatSampah> daftarBin)
         {
             logId = pembacaan.LogID;
             Text = "Ubah Pembacaan Monitoring";
@@ -788,48 +937,64 @@ namespace SmartTrashBinApp
             ShowInTaskbar = false;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(380, 365);
+            ClientSize = new Size(380, 425);
             Font = new Font("Segoe UI", 9F);
 
-            Controls.Add(new Label { Text = "Waktu", AutoSize = true, Location = new Point(24, 18) });
+            Controls.Add(new Label { Text = "Lokasi tempat sampah", AutoSize = true, Location = new Point(24, 18) });
+            lokasi = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Bounds = new Rectangle(24, 40, 332, 28)
+            };
+            lokasi.Items.Add("(Tidak ada lokasi)");
+            int terpilih = 0;
+            foreach (TempatSampah t in daftarBin)
+            {
+                int idx = lokasi.Items.Add(new BinItem { Bin = t });
+                if (t.BinID == pembacaan.BinID) terpilih = idx;
+            }
+            lokasi.SelectedIndex = terpilih;
+            Controls.Add(lokasi);
+
+            Controls.Add(new Label { Text = "Waktu", AutoSize = true, Location = new Point(24, 78) });
             waktu = new DateTimePicker
             {
                 Format = DateTimePickerFormat.Custom,
                 CustomFormat = "dd/MM/yyyy HH:mm:ss",
-                Bounds = new Rectangle(24, 40, 332, 28),
+                Bounds = new Rectangle(24, 100, 332, 28),
                 Value = pembacaan.Waktu
             };
             Controls.Add(waktu);
 
-            Controls.Add(new Label { Text = "Jarak sensor (cm)", AutoSize = true, Location = new Point(24, 78) });
+            Controls.Add(new Label { Text = "Jarak sensor (cm)", AutoSize = true, Location = new Point(24, 138) });
             jarak = new NumericUpDown
             {
                 Minimum = 0,
                 Maximum = 200,
                 DecimalPlaces = 1,
                 Increment = 0.1M,
-                Bounds = new Rectangle(24, 100, 150, 28),
+                Bounds = new Rectangle(24, 160, 150, 28),
                 Value = (decimal)Math.Round(Math.Max(0, Math.Min(200, pembacaan.JarakCm)), 1)
             };
             Controls.Add(jarak);
 
-            Controls.Add(new Label { Text = "Kapasitas (%)", AutoSize = true, Location = new Point(24, 138) });
+            Controls.Add(new Label { Text = "Kapasitas (%)", AutoSize = true, Location = new Point(24, 198) });
             kapasitas = new NumericUpDown
             {
                 Minimum = 0,
                 Maximum = 100,
                 DecimalPlaces = 1,
                 Increment = 0.1M,
-                Bounds = new Rectangle(24, 160, 150, 28),
+                Bounds = new Rectangle(24, 220, 150, 28),
                 Value = (decimal)Math.Round(Math.Max(0, Math.Min(100, pembacaan.Kapasitas)), 1)
             };
             Controls.Add(kapasitas);
 
-            Controls.Add(new Label { Text = "Status", AutoSize = true, Location = new Point(24, 198) });
+            Controls.Add(new Label { Text = "Status", AutoSize = true, Location = new Point(24, 258) });
             status = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Bounds = new Rectangle(24, 220, 200, 28)
+                Bounds = new Rectangle(24, 280, 200, 28)
             };
             status.Items.AddRange(new object[] { "NORMAL", "HAMPIR PENUH", "PENUH" });
             if (!status.Items.Contains(pembacaan.StatusText)) status.Items.Add(pembacaan.StatusText);
@@ -840,7 +1005,7 @@ namespace SmartTrashBinApp
             {
                 Text = "Alarm aktif",
                 AutoSize = true,
-                Location = new Point(24, 260),
+                Location = new Point(24, 320),
                 Checked = pembacaan.Alarm
             };
             Controls.Add(alarm);
@@ -849,13 +1014,13 @@ namespace SmartTrashBinApp
             {
                 Text = "Simpan",
                 DialogResult = DialogResult.OK,
-                Bounds = new Rectangle(196, 310, 160, 36)
+                Bounds = new Rectangle(196, 370, 160, 36)
             };
             Button batal = new Button
             {
                 Text = "Batal",
                 DialogResult = DialogResult.Cancel,
-                Bounds = new Rectangle(24, 310, 150, 36)
+                Bounds = new Rectangle(24, 370, 150, 36)
             };
             Controls.Add(simpan);
             Controls.Add(batal);

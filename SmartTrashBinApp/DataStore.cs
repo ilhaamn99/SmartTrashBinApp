@@ -26,8 +26,10 @@ namespace SmartTrashBinApp
     public class Pembacaan
     {
         public int LogID;
+        public int BinID;           // BARU: tempat sampah yang dibaca (0 = tidak ada)
         public DateTime Waktu;
-        public string KodeTong;
+        public string KodeTong;     // contoh: TS-001 (atau "-")
+        public string NamaLokasi;   // BARU: contoh: Gerbang Utama (atau "-")
         public double JarakCm;      // desimal, contoh 12,5
         public double Kapasitas;
         public string StatusText;   // NORMAL / HAMPIR PENUH / PENUH
@@ -80,7 +82,7 @@ namespace SmartTrashBinApp
             }
         }
 
-        // Mengambil riwayat pembacaan dari tabel MonitoringHistory
+        // Mengambil riwayat pembacaan dari tabel MonitoringHistory (sudah JOIN ke TrashBins)
         public static List<Pembacaan> Riwayat
         {
             get
@@ -98,16 +100,7 @@ namespace SmartTrashBinApp
                             {
                                 while (reader.Read())
                                 {
-                                    Pembacaan p = new Pembacaan();
-                                    p.LogID = Convert.ToInt32(reader["LogID"]);
-                                    p.Waktu = Convert.ToDateTime(reader["Waktu"]);
-                                    p.JarakCm = ParseAngka(Convert.ToString(reader["JarakSensor"]));
-                                    p.Kapasitas = ParseAngka(Convert.ToString(reader["Kapasitas"]));
-                                    p.StatusText = Convert.ToString(reader["Status"]);
-                                    string alarmTeks = Convert.ToString(reader["Alarm"]).Trim().ToUpperInvariant();
-                                    p.Alarm = alarmTeks == "AKTIF" || alarmTeks == "YA" || alarmTeks == "TRUE" || alarmTeks == "ON" || alarmTeks == "1";
-                                    p.KodeTong = "-";
-                                    list.Add(p);
+                                    list.Add(MapPembacaan(reader));
                                 }
                             }
                         }
@@ -119,6 +112,55 @@ namespace SmartTrashBinApp
                 }
                 return list;
             }
+        }
+
+        private static Pembacaan MapPembacaan(SqlDataReader reader)
+        {
+            Pembacaan p = new Pembacaan();
+            p.LogID = Convert.ToInt32(reader["LogID"]);
+            p.BinID = reader["BinID"] != DBNull.Value ? Convert.ToInt32(reader["BinID"]) : 0;
+            p.KodeTong = reader["KodeBin"] != DBNull.Value ? reader["KodeBin"].ToString() : "-";
+            p.NamaLokasi = reader["NamaLokasi"] != DBNull.Value ? reader["NamaLokasi"].ToString() : "-";
+            p.Waktu = Convert.ToDateTime(reader["Waktu"]);
+            p.JarakCm = ParseAngka(Convert.ToString(reader["JarakSensor"]));
+            p.Kapasitas = ParseAngka(Convert.ToString(reader["Kapasitas"]));
+            p.StatusText = Convert.ToString(reader["Status"]);
+            string alarmTeks = Convert.ToString(reader["Alarm"]).Trim().ToUpperInvariant();
+            p.Alarm = alarmTeks == "AKTIF" || alarmTeks == "YA" || alarmTeks == "TRUE" || alarmTeks == "ON" || alarmTeks == "1";
+            return p;
+        }
+
+        // LAPORAN: memanggil sp_GetLaporanMonitoring (filter dilakukan di database)
+        // binId <= 0 = semua lokasi, status kosong = semua status
+        public static List<Pembacaan> LaporanMonitoring(DateTime dari, DateTime sampai, int binId, string status)
+        {
+            List<Pembacaan> list = new List<Pembacaan>();
+            try
+            {
+                using (SqlConnection conn = DatabaseConnection.GetConnection())
+                {
+                    conn.Open();
+                    using (SqlCommand cmd = new SqlCommand("sp_GetLaporanMonitoring", conn))
+                    {
+                        cmd.CommandType = CommandType.StoredProcedure;
+                        cmd.Parameters.Add("@Dari", SqlDbType.Date).Value = dari.Date;
+                        cmd.Parameters.Add("@Sampai", SqlDbType.Date).Value = sampai.Date;
+                        cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = binId > 0 ? (object)binId : DBNull.Value;
+                        cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value =
+                            string.IsNullOrEmpty(status) ? (object)DBNull.Value : status;
+                        using (SqlDataReader reader = cmd.ExecuteReader())
+                        {
+                            while (reader.Read()) list.Add(MapPembacaan(reader));
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.Forms.MessageBox.Show("Gagal memuat laporan: " + ex.Message, "Error Database",
+                    System.Windows.Forms.MessageBoxButtons.OK, System.Windows.Forms.MessageBoxIcon.Error);
+            }
+            return list;
         }
 
         // Helper: mengambil angka dari teks seperti "12 cm", "12.5 cm" atau "70.0%"
@@ -170,13 +212,26 @@ namespace SmartTrashBinApp
             return kode;
         }
 
+        // Pembacaan terbaru milik satu tempat sampah (berdasarkan BinID)
+        public static Pembacaan Terakhir(int binId)
+        {
+            foreach (Pembacaan p in Riwayat) // sudah ORDER BY Waktu DESC
+                if (p.BinID == binId) return p;
+            return null;
+        }
+
+        // Kompatibel dengan kode lama yang memanggil Terakhir(kode)
         public static Pembacaan Terakhir(string kode)
         {
-            // MonitoringHistory tidak menyimpan KodeTong,
-            // jadi kembalikan pembacaan terbaru (baris pertama, sudah ORDER BY Waktu DESC)
-            List<Pembacaan> semua = Riwayat;
-            if (semua.Count > 0) return semua[0];
+            foreach (Pembacaan p in Riwayat)
+                if (p.KodeTong == kode) return p;
             return null;
+        }
+
+        // Semua pembacaan milik satu tempat sampah (berguna untuk Laporan)
+        public static List<Pembacaan> RiwayatBin(int binId)
+        {
+            return Riwayat.FindAll(p => p.BinID == binId);
         }
 
         // ===================================================
@@ -233,7 +288,8 @@ namespace SmartTrashBinApp
             }
         }
 
-        public static void TambahRiwayat(double jarakCm, double kapasitas, string status, bool alarm)
+        // BERUBAH: sekarang wajib menyertakan binId
+        public static void TambahRiwayat(int binId, double jarakCm, double kapasitas, string status, bool alarm)
         {
             using (SqlConnection conn = DatabaseConnection.GetConnection())
             {
@@ -241,6 +297,7 @@ namespace SmartTrashBinApp
                 using (SqlCommand cmd = new SqlCommand("sp_InsertMonitoring", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = binId;
                     cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = jarakCm.ToString("0.0", CultureInfo.InvariantCulture) + " cm";
                     cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
                     cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = status;
@@ -267,7 +324,7 @@ namespace SmartTrashBinApp
                     {
                         if (ex.Number != 2812) throw;
                         using (SqlCommand fallback = new SqlCommand(
-                            "UPDATE dbo.MonitoringHistory SET Waktu = @Waktu, JarakSensor = @JarakSensor, Kapasitas = @Kapasitas, Status = @Status, Alarm = @Alarm WHERE LogID = @LogID", conn))
+                            "UPDATE dbo.MonitoringHistory SET Waktu = @Waktu, JarakSensor = @JarakSensor, Kapasitas = @Kapasitas, Status = @Status, Alarm = @Alarm, BinID = @BinID WHERE LogID = @LogID", conn))
                         {
                             TambahkanParameterUpdateRiwayat(fallback, pembacaan);
                             fallback.ExecuteNonQuery();
@@ -292,7 +349,7 @@ namespace SmartTrashBinApp
             {
                 conn.Open();
                 List<int> logIds = new List<int>();
-                using (SqlCommand cmd = new SqlCommand("SELECT LogID FROM dbo.MonitoringHistory", conn))
+                using (SqlCommand cmd = new SqlCommand("SELECT LogID FROM dbo.MonitoringHistory WHERE IsDeleted = 0", conn))
                 using (SqlDataReader reader = cmd.ExecuteReader())
                 {
                     while (reader.Read()) logIds.Add(reader.GetInt32(0));
@@ -329,7 +386,7 @@ namespace SmartTrashBinApp
                 {
                     if (ex.Number != 2812) throw;
                     using (SqlCommand fallback = new SqlCommand(
-                        "DELETE FROM dbo.MonitoringHistory WHERE LogID = @LogID", conn, transaction))
+                        "UPDATE dbo.MonitoringHistory SET IsDeleted = 1, LastUpdatedDate = GETDATE() WHERE LogID = @LogID", conn, transaction))
                     {
                         fallback.Parameters.Add("@LogID", SqlDbType.Int).Value = logId;
                         fallback.ExecuteNonQuery();
@@ -346,6 +403,7 @@ namespace SmartTrashBinApp
             cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = pembacaan.Kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
             cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = pembacaan.StatusText;
             cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = pembacaan.Alarm ? "AKTIF" : "MATI";
+            cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = pembacaan.BinID > 0 ? (object)pembacaan.BinID : DBNull.Value;
         }
     }
 }

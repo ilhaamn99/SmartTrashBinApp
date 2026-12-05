@@ -2,17 +2,21 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Windows.Forms;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement.ToolTip;
 
 namespace SmartTrashBinApp
 {
     // Halaman Laporan: filter, ringkasan, grafik, tabel, ekspor CSV
+    // Data diambil lewat stored procedure sp_GetLaporanMonitoring
     public class PageLaporan : UserControl
     {
+        // Format angka sama dengan halaman Monitoring (koma desimal)
+        private static readonly CultureInfo Indo = new CultureInfo("id-ID");
+
         private RoundedPanel kartuFilter, kartuTren, kartuDonut, kartuTabel;
         private DateTimePicker dtDari, dtSampai;
         private ComboBox cboLokasi, cboStatus;
@@ -25,6 +29,7 @@ namespace SmartTrashBinApp
         private DataGridView dgv;
 
         private List<Pembacaan> hasil = new List<Pembacaan>();
+        private List<TempatSampah> daftarLokasi = new List<TempatSampah>();
 
         public PageLaporan()
         {
@@ -56,10 +61,8 @@ namespace SmartTrashBinApp
             dtSampai = BuatTanggal(DateTime.Today);
 
             cboLokasi = BuatCombo();
-            cboLokasi.Items.Add("Semua Lokasi");
-            foreach (TempatSampah t in DataStore.Tong.Where(x => !x.IsDeleted).OrderBy(x => x.Kode))
-                cboLokasi.Items.Add(t.NamaLokasi);
-            cboLokasi.SelectedIndex = 0;
+            cboLokasi.DropDownWidth = 280;
+            MuatLokasi();
 
             cboStatus = BuatCombo();
             cboStatus.Items.AddRange(new object[] { "Semua Status", "NORMAL", "HAMPIR PENUH", "PENUH" });
@@ -78,7 +81,7 @@ namespace SmartTrashBinApp
                 UseVisualStyleBackColor = false
             };
             btnTampil.FlatAppearance.BorderSize = 0;
-            btnTampil.Click += (s, e) => Tampilkan(true);
+            btnTampil.Click += (s, e) => { MuatLokasi(); Tampilkan(true); };
             UI.Bulatkan(btnTampil, 10);
 
             btnEkspor = new Button
@@ -215,6 +218,30 @@ namespace SmartTrashBinApp
             };
         }
 
+        // Isi dropdown lokasi dari database (mempertahankan pilihan lama)
+        private void MuatLokasi()
+        {
+            int idLama = 0;
+            if (cboLokasi.SelectedIndex > 0 && cboLokasi.SelectedIndex - 1 < daftarLokasi.Count)
+                idLama = daftarLokasi[cboLokasi.SelectedIndex - 1].BinID;
+
+            daftarLokasi = DataStore.Tong.Where(x => !x.IsDeleted).OrderBy(x => x.Kode).ToList();
+
+            cboLokasi.Items.Clear();
+            cboLokasi.Items.Add("Semua Lokasi");
+            foreach (TempatSampah t in daftarLokasi)
+                cboLokasi.Items.Add(t.Kode + " - " + t.NamaLokasi);
+
+            int idx = daftarLokasi.FindIndex(x => x.BinID == idLama);
+            cboLokasi.SelectedIndex = idx >= 0 ? idx + 1 : 0;
+        }
+
+        private static string LokasiTeks(Pembacaan p)
+        {
+            if (string.IsNullOrEmpty(p.KodeTong) || p.KodeTong == "-") return "-";
+            return p.KodeTong + " - " + p.NamaLokasi;
+        }
+
         // ===================================================
         //  LAYOUT
         // ===================================================
@@ -236,7 +263,7 @@ namespace SmartTrashBinApp
             lblSampai.Location = new Point(x, 9);
             dtSampai.SetBounds(x, 30, 140, 28); x += 140 + 14;
             lblLokasi.Location = new Point(x, 9);
-            cboLokasi.SetBounds(x, 30, 190, 28); x += 190 + 14;
+            cboLokasi.SetBounds(x, 30, 200, 28); x += 200 + 14;
             lblStatus.Location = new Point(x, 9);
             cboStatus.SetBounds(x, 30, 150, 28); x += 150 + 18;
             btnTampil.SetBounds(x, 26, 110, 36);
@@ -290,21 +317,14 @@ namespace SmartTrashBinApp
                 return;
             }
 
-            string kodeLokasi = null;
-            if (cboLokasi.SelectedIndex > 0)
-            {
-                string nama = (string)cboLokasi.SelectedItem;
-                TempatSampah t = DataStore.Tong.FirstOrDefault(x => !x.IsDeleted && x.NamaLokasi == nama);
-                if (t != null) kodeLokasi = t.Kode;
-            }
+            int binId = 0;
+            if (cboLokasi.SelectedIndex > 0 && cboLokasi.SelectedIndex - 1 < daftarLokasi.Count)
+                binId = daftarLokasi[cboLokasi.SelectedIndex - 1].BinID;
+
             string status = cboStatus.SelectedIndex > 0 ? (string)cboStatus.SelectedItem : null;
 
-            hasil = DataStore.Riwayat
-                .Where(p => p.Waktu.Date >= dari && p.Waktu.Date <= sampai &&
-                            (kodeLokasi == null || p.KodeTong == kodeLokasi) &&
-                            (status == null || p.StatusText == status))
-                .OrderByDescending(p => p.Waktu)
-                .ToList();
+            // Filter dikerjakan database lewat sp_GetLaporanMonitoring
+            hasil = DataStore.LaporanMonitoring(dari, sampai, binId, status);
 
             IsiRingkasan();
             IsiGrafik();
@@ -324,9 +344,9 @@ namespace SmartTrashBinApp
                                  .OrderByDescending(x => x.Count())
                                  .First().Key;
 
-            cTotal.Nilai = total.ToString("N0"); cTotal.Keterangan = "pada rentang terpilih";
-            cRata.Nilai = rata.ToString("F1") + "%"; cRata.Keterangan = "kapasitas rata-rata";
-            cAlarm.Nilai = alarm.ToString("N0"); cAlarm.Keterangan = "kapasitas ≥ 70%";
+            cTotal.Nilai = total.ToString("N0", Indo); cTotal.Keterangan = "pada rentang terpilih";
+            cRata.Nilai = rata.ToString("F1", Indo) + "%"; cRata.Keterangan = "kapasitas rata-rata";
+            cAlarm.Nilai = alarm.ToString("N0", Indo); cAlarm.Keterangan = "kapasitas ≥ 70%";
             cTerbanyak.Nilai = terbanyak; cTerbanyak.Keterangan = "paling sering muncul";
             cTerbanyak.Warna = total > 0 ? Tema.WarnaStatus(terbanyak) : Tema.Biru;
 
@@ -363,7 +383,7 @@ namespace SmartTrashBinApp
             donut.Data.Add(new DonutChart.Irisan { Nama = "Normal", Nilai = hasil.Count(p => p.StatusText == "NORMAL"), Warna = Tema.HijauStatus });
             donut.Data.Add(new DonutChart.Irisan { Nama = "Hampir Penuh", Nilai = hasil.Count(p => p.StatusText == "HAMPIR PENUH"), Warna = Tema.Oranye });
             donut.Data.Add(new DonutChart.Irisan { Nama = "Penuh", Nilai = hasil.Count(p => p.StatusText == "PENUH"), Warna = Tema.Merah });
-            donut.TeksTengah = hasil.Count.ToString("N0");
+            donut.TeksTengah = hasil.Count.ToString("N0", Indo);
             donut.SubTengah = "pembacaan";
             donut.Invalidate();
         }
@@ -375,9 +395,9 @@ namespace SmartTrashBinApp
             {
                 int i = dgv.Rows.Add(
                     p.Waktu.ToString("dd/MM/yyyy HH:mm"),
-                    DataStore.NamaDari(p.KodeTong),
-                    p.JarakCm + " cm",
-                    p.Kapasitas.ToString("F1") + "%",
+                    LokasiTeks(p),
+                    p.JarakCm.ToString("0.0", Indo) + " cm",
+                    p.Kapasitas.ToString("F1", Indo) + "%",
                     p.StatusText,
                     p.Alarm ? "AKTIF" : "MATI");
 
@@ -415,7 +435,7 @@ namespace SmartTrashBinApp
             if (hasil.Count == 0)
             {
                 Notif.Tampil(FindForm(), "Tidak Ada Data",
-                    "Tidak ada data untuk diekspor. Ubah filter lalu klik Tampilkan.", NotifType.Info);
+                    "Tidak ada data untuk diekspor. Ubah filter lalu klik Refresh.", NotifType.Info);
                 return;
             }
 
@@ -428,15 +448,16 @@ namespace SmartTrashBinApp
                 try
                 {
                     StringBuilder sb = new StringBuilder();
-                    sb.AppendLine("Waktu;Lokasi;Jarak (cm);Kapasitas (%);Status;Alarm");
+                    sb.AppendLine("Waktu;Kode;Lokasi;Jarak (cm);Kapasitas (%);Status;Alarm");
                     foreach (Pembacaan p in hasil)
                     {
                         sb.AppendLine(string.Join(";", new[]
                         {
                             p.Waktu.ToString("dd/MM/yyyy HH:mm"),
-                            "\"" + DataStore.NamaDari(p.KodeTong) + "\"",
-                            p.JarakCm.ToString(),
-                            p.Kapasitas.ToString("F1"),
+                            p.KodeTong,
+                            "\"" + p.NamaLokasi + "\"",
+                            p.JarakCm.ToString("0.0", Indo),
+                            p.Kapasitas.ToString("F1", Indo),
                             p.StatusText,
                             p.Alarm ? "AKTIF" : "MATI"
                         }));
