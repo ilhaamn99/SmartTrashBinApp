@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Printing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -20,8 +21,9 @@ namespace SmartTrashBinApp
         private RoundedPanel kartuFilter, kartuTren, kartuDonut, kartuTabel;
         private DateTimePicker dtDari, dtSampai;
         private ComboBox cboLokasi, cboStatus;
-        private Button btnTampil, btnEkspor;
+        private Button btnTampil, btnCetak, btnEkspor;
         private Label lblDari, lblSampai, lblLokasi, lblStatus;
+        private int indeksCetak, halamanCetak;
         private Label lblJudulTren, lblJudulDonut, lblJudulTabel, lblHasil, lblKosong;
         private StatCard cTotal, cRata, cAlarm, cTerbanyak;
         private LineChart grafik;
@@ -84,6 +86,22 @@ namespace SmartTrashBinApp
             btnTampil.Click += (s, e) => { MuatLokasi(); Tampilkan(true); };
             UI.Bulatkan(btnTampil, 10);
 
+            btnCetak = new Button
+            {
+                Text = "Cetak / PDF",
+                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                BackColor = Tema.Biru,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Enabled = true,
+                Visible = true,
+                UseVisualStyleBackColor = false
+            };
+            btnCetak.FlatAppearance.BorderSize = 0;
+            btnCetak.Click += (s, e) => Cetak();
+            UI.Bulatkan(btnCetak, 10);
+
             btnEkspor = new Button
             {
                 Text = "Ekspor CSV",
@@ -103,7 +121,7 @@ namespace SmartTrashBinApp
             kartuFilter.Controls.AddRange(new Control[]
             {
                 lblDari, lblSampai, lblLokasi, lblStatus,
-                dtDari, dtSampai, cboLokasi, cboStatus, btnTampil, btnEkspor
+                dtDari, dtSampai, cboLokasi, cboStatus, btnTampil, btnCetak, btnEkspor
             });
             Controls.Add(kartuFilter);
 
@@ -254,20 +272,32 @@ namespace SmartTrashBinApp
             int h = ClientSize.Height;
             if (w < 500 || h < 200) return;
 
-            // ----- Filter (tinggi 68) -----
-            int filterH = 68;
+            // ----- Filter -----
+            bool tombolSatuBaris = w >= 1120;
+            int filterH = tombolSatuBaris ? 68 : 110;
             kartuFilter.SetBounds(pad, oy, w, filterH);
+
+            int jarakField = w < 800 ? 8 : 14;
+            float skalaField = Math.Min(1f, (w - 64) / 630f);
+            int lebarTanggal = Math.Max(95, (int)(140 * skalaField));
+            int lebarLokasi = Math.Max(130, (int)(200 * skalaField));
+            int lebarStatus = Math.Max(110, (int)(150 * skalaField));
             int x = 20;
             lblDari.Location = new Point(x, 9);
-            dtDari.SetBounds(x, 30, 140, 28); x += 140 + 14;
+            dtDari.SetBounds(x, 30, lebarTanggal, 28); x += lebarTanggal + jarakField;
             lblSampai.Location = new Point(x, 9);
-            dtSampai.SetBounds(x, 30, 140, 28); x += 140 + 14;
+            dtSampai.SetBounds(x, 30, lebarTanggal, 28); x += lebarTanggal + jarakField;
             lblLokasi.Location = new Point(x, 9);
-            cboLokasi.SetBounds(x, 30, 200, 28); x += 200 + 14;
+            cboLokasi.SetBounds(x, 30, lebarLokasi, 28); x += lebarLokasi + jarakField;
             lblStatus.Location = new Point(x, 9);
-            cboStatus.SetBounds(x, 30, 150, 28); x += 150 + 18;
-            btnTampil.SetBounds(x, 26, 110, 36);
-            btnEkspor.SetBounds(w - 20 - 130, 26, 130, 36);
+            cboStatus.SetBounds(x, 30, lebarStatus, 28);
+
+            const int lebarTampil = 110, lebarCetak = 120, lebarEkspor = 130, jarakTombol = 8;
+            int awalTombol = w - 20 - lebarTampil - lebarCetak - lebarEkspor - jarakTombol * 2;
+            int yTombol = tombolSatuBaris ? 26 : 66;
+            btnTampil.SetBounds(awalTombol, yTombol, lebarTampil, 36);
+            btnCetak.SetBounds(awalTombol + lebarTampil + jarakTombol, yTombol, lebarCetak, 36);
+            btnEkspor.SetBounds(awalTombol + lebarTampil + jarakTombol + lebarCetak + jarakTombol, yTombol, lebarEkspor, 36);
 
             // ----- Ringkasan (tinggi 92) -----
             int statY = oy + filterH + gap;
@@ -391,7 +421,7 @@ namespace SmartTrashBinApp
         private void IsiTabel()
         {
             dgv.Rows.Clear();
-            foreach (Pembacaan p in hasil.Take(500))
+            foreach (Pembacaan p in hasil)
             {
                 int i = dgv.Rows.Add(
                     p.Waktu.ToString("dd/MM/yyyy HH:mm"),
@@ -408,9 +438,7 @@ namespace SmartTrashBinApp
             dgv.ClearSelection();
 
             lblKosong.Visible = hasil.Count == 0;
-            lblHasil.Text = hasil.Count > 500
-                ? "Menampilkan 500 dari " + hasil.Count + " data"
-                : hasil.Count + " data";
+            lblHasil.Text = hasil.Count + " data";
         }
 
         private void Dgv_CellPainting(object sender, DataGridViewCellPaintingEventArgs e)
@@ -425,6 +453,174 @@ namespace SmartTrashBinApp
 
             string teks = Convert.ToString(e.Value);
             Pil.Gambar(e.Graphics, e.CellBounds, teks, Tema.WarnaStatus(teks));
+        }
+
+        // ===================================================
+        //  CETAK
+        // ===================================================
+        private void Cetak()
+        {
+            if (hasil.Count == 0)
+            {
+                Notif.Tampil(FindForm(), "Tidak Ada Data",
+                    "Tidak ada data untuk dicetak. Ubah filter lalu klik Refresh.", NotifType.Info);
+                return;
+            }
+
+            try
+            {
+                using (PrintDocument dokumen = new PrintDocument())
+                {
+                    dokumen.DocumentName = "Laporan Monitoring Smart Trash Bin";
+                    dokumen.DefaultPageSettings.PaperSize = new PaperSize("A4", 827, 1169);
+                    dokumen.DefaultPageSettings.Landscape = true;
+                    dokumen.DefaultPageSettings.Margins = new Margins(40, 40, 40, 40);
+                    dokumen.BeginPrint += (s, e) => { indeksCetak = 0; halamanCetak = 1; };
+                    dokumen.PrintPage += DokumenCetak_PrintPage;
+
+                    using (PrintPreviewDialog pratinjau = new PrintPreviewDialog())
+                    {
+                        pratinjau.Document = dokumen;
+                        pratinjau.Text = "Pratinjau Cetak Laporan";
+                        pratinjau.Width = 1000;
+                        pratinjau.Height = 700;
+                        pratinjau.ShowDialog(FindForm());
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Notif.Tampil(FindForm(), "Gagal Mencetak", ex.Message, NotifType.Error);
+            }
+        }
+
+        private void DokumenCetak_PrintPage(object sender, PrintPageEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            Rectangle area = e.MarginBounds;
+            float kiri = area.Left;
+            float lebar = area.Width;
+            float y = area.Top;
+            float batasFooter = area.Bottom - 26;
+
+            using (Font fontJudul = new Font("Segoe UI", 15F, FontStyle.Bold))
+            using (Font fontSubjudul = new Font("Segoe UI", 9F))
+            using (Font fontBagian = new Font("Segoe UI", 10F, FontStyle.Bold))
+            using (Font fontTabel = new Font("Segoe UI", 8F))
+            using (Font fontTabelTebal = new Font("Segoe UI", 8F, FontStyle.Bold))
+            using (Font fontRingkasan = new Font("Segoe UI", 9F, FontStyle.Bold))
+            using (SolidBrush kuasTeks = new SolidBrush(Tema.TeksGelap))
+            using (SolidBrush kuasRedup = new SolidBrush(Tema.TeksRedup))
+            using (SolidBrush kuasUtama = new SolidBrush(Tema.Hijau))
+            using (SolidBrush kuasLatar = new SolidBrush(Tema.HijauMuda))
+            using (SolidBrush kuasBaris = new SolidBrush(Color.White))
+            using (SolidBrush kuasBarisAlternatif = new SolidBrush(Color.FromArgb(245, 249, 246)))
+            using (SolidBrush kuasAlarm = new SolidBrush(Tema.Merah))
+            using (Pen penaGaris = new Pen(Color.FromArgb(210, 220, 214)))
+            using (StringFormat formatTengah = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+            using (StringFormat formatKiri = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+            using (StringFormat formatKanan = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
+            {
+                string judul = "LAPORAN MONITORING SMART TRASH BIN";
+                if (halamanCetak > 1) judul += " (Lanjutan)";
+                g.DrawString(judul, fontJudul, kuasUtama, kiri, y);
+                y += 25;
+                g.DrawString("Periode: " + dtDari.Value.ToString("dd MMM yyyy", Indo) + " s/d " +
+                    dtSampai.Value.ToString("dd MMM yyyy", Indo) + "    |    Waktu cetak: " +
+                    DateTime.Now.ToString("dd MMM yyyy HH:mm", Indo), fontSubjudul, kuasTeks, kiri, y);
+                y += 17;
+                g.DrawString("Lokasi: " + cboLokasi.Text + "    |    Status: " + cboStatus.Text,
+                    fontSubjudul, kuasTeks, kiri, y);
+                y += 20;
+
+                if (halamanCetak == 1)
+                {
+                    int total = hasil.Count;
+                    double rata = total > 0 ? hasil.Average(p => p.Kapasitas) : 0;
+                    int alarm = hasil.Count(p => p.Alarm);
+                    string terbanyak = total > 0
+                        ? hasil.GroupBy(p => p.StatusText).OrderByDescending(grup => grup.Count()).First().Key
+                        : "-";
+                    string[] labelRingkasan = { "Total Pembacaan", "Rata-rata Kapasitas", "Jumlah Alarm", "Status Terbanyak" };
+                    string[] nilaiRingkasan =
+                    {
+                        total.ToString("N0", Indo),
+                        rata.ToString("F1", Indo) + "%",
+                        alarm.ToString("N0", Indo),
+                        terbanyak
+                    };
+                    float lebarKartu = lebar / labelRingkasan.Length;
+                    for (int i = 0; i < labelRingkasan.Length; i++)
+                    {
+                        float xKartu = kiri + i * lebarKartu;
+                        g.FillRectangle(kuasLatar, xKartu, y, lebarKartu - 5, 38);
+                        g.DrawRectangle(penaGaris, xKartu, y, lebarKartu - 5, 38);
+                        g.DrawString(labelRingkasan[i], fontSubjudul, kuasRedup,
+                            new RectangleF(xKartu + 6, y + 3, lebarKartu - 17, 15), formatKiri);
+                        g.DrawString(nilaiRingkasan[i], fontRingkasan, kuasTeks,
+                            new RectangleF(xKartu + 6, y + 18, lebarKartu - 17, 17), formatKiri);
+                    }
+                    y += 46;
+                }
+
+                g.DrawString("DETAIL PEMBACAAN", fontBagian, kuasTeks, kiri, y);
+                y += 20;
+
+                string[] judulKolom = { "No", "Waktu", "Lokasi", "Jarak (cm)", "Kapasitas (%)", "Status", "Alarm" };
+                float[] proporsiKolom = { 0.06F, 0.17F, 0.30F, 0.11F, 0.13F, 0.13F, 0.10F };
+                float[] lebarKolom = new float[proporsiKolom.Length];
+                float xKolom = kiri;
+                float tinggiHeader = 26;
+                for (int i = 0; i < proporsiKolom.Length; i++)
+                {
+                    lebarKolom[i] = lebar * proporsiKolom[i];
+                    g.FillRectangle(kuasUtama, xKolom, y, lebarKolom[i], tinggiHeader);
+                    g.DrawRectangle(penaGaris, xKolom, y, lebarKolom[i], tinggiHeader);
+                    g.DrawString(judulKolom[i], fontTabelTebal, Brushes.White,
+                        new RectangleF(xKolom + 3, y + 2, lebarKolom[i] - 6, tinggiHeader - 4), formatTengah);
+                    xKolom += lebarKolom[i];
+                }
+                y += tinggiHeader;
+
+                while (indeksCetak < hasil.Count)
+                {
+                    Pembacaan p = hasil[indeksCetak];
+                    string lokasi = LokasiTeks(p);
+                    float tinggiLokasi = g.MeasureString(lokasi, fontTabel, Math.Max(1, (int)(lebarKolom[2] - 10))).Height;
+                    float tinggiBaris = Math.Min(72, Math.Max(28, tinggiLokasi + 8));
+                    if (y + tinggiBaris > batasFooter) break;
+
+                    string[] nilaiKolom =
+                    {
+                        (indeksCetak + 1).ToString("N0", Indo),
+                        p.Waktu.ToString("dd/MM/yyyy HH:mm"),
+                        lokasi,
+                        p.JarakCm.ToString("0.0", Indo),
+                        p.Kapasitas.ToString("F1", Indo),
+                        p.StatusText,
+                        p.Alarm ? "AKTIF" : "MATI"
+                    };
+                    xKolom = kiri;
+                    for (int i = 0; i < nilaiKolom.Length; i++)
+                    {
+                        RectangleF sel = new RectangleF(xKolom, y, lebarKolom[i], tinggiBaris);
+                        g.FillRectangle(indeksCetak % 2 == 0 ? kuasBaris : kuasBarisAlternatif, sel);
+                        g.DrawRectangle(penaGaris, sel.X, sel.Y, sel.Width, sel.Height);
+                        StringFormat format = i == 2 ? formatKiri : formatTengah;
+                        Brush kuas = i == 6 && p.Alarm ? kuasAlarm : kuasTeks;
+                        g.DrawString(nilaiKolom[i], fontTabel, kuas,
+                            new RectangleF(sel.X + 4, sel.Y + 2, sel.Width - 8, sel.Height - 4), format);
+                        xKolom += lebarKolom[i];
+                    }
+                    y += tinggiBaris;
+                    indeksCetak++;
+                }
+
+                g.DrawString("Halaman " + halamanCetak.ToString(Indo), fontSubjudul, kuasRedup,
+                    new RectangleF(kiri, area.Bottom - 22, lebar, 18), formatKanan);
+                e.HasMorePages = indeksCetak < hasil.Count;
+                if (e.HasMorePages) halamanCetak++;
+            }
         }
 
         // ===================================================

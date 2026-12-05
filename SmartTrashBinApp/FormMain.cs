@@ -616,7 +616,7 @@ namespace SmartTrashBinApp
 
             if (dashboard == null || dashboard.IsDisposed)
             {
-                dashboard = new Form1(peran);
+                dashboard = new Form1(peran, namaUser);
                 dashboard.TopLevel = false;
                 dashboard.FormBorderStyle = FormBorderStyle.None;
                 dashboard.StartPosition = FormStartPosition.Manual;

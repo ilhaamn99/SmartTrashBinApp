@@ -38,6 +38,8 @@ namespace SmartTrashBinApp
 
     public static class DataStore
     {
+        public const string CompanyCode = "STBIN";
+
         // Mengambil daftar tempat sampah langsung dari Database SQL Server
         public static List<TempatSampah> Tong
         {
@@ -288,8 +290,7 @@ namespace SmartTrashBinApp
             }
         }
 
-        // BERUBAH: sekarang wajib menyertakan binId
-        public static void TambahRiwayat(int binId, double jarakCm, double kapasitas, string status, bool alarm)
+        public static void TambahRiwayat(string companyCode, int binId, DateTime waktu, double jarakCm, double kapasitas, string status, bool alarm, string createdBy)
         {
             using (SqlConnection conn = DatabaseConnection.GetConnection())
             {
@@ -297,11 +298,14 @@ namespace SmartTrashBinApp
                 using (SqlCommand cmd = new SqlCommand("sp_InsertMonitoring", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
+                    cmd.Parameters.Add("@CompanyCode", SqlDbType.VarChar, 20).Value = companyCode;
                     cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = binId;
+                    cmd.Parameters.Add("@Waktu", SqlDbType.DateTime).Value = waktu;
                     cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = jarakCm.ToString("0.0", CultureInfo.InvariantCulture) + " cm";
                     cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
                     cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = status;
                     cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = alarm ? "AKTIF" : "MATI";
+                    cmd.Parameters.Add("@CreatedBy", SqlDbType.VarChar, 100).Value = createdBy;
                     cmd.ExecuteNonQuery();
                 }
             }

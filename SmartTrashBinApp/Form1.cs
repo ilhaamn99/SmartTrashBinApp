@@ -39,11 +39,15 @@ namespace SmartTrashBinApp
         private List<TempatSampah> daftarBin = new List<TempatSampah>();
         private List<Pembacaan> riwayatCache = new List<Pembacaan>();
         private bool sedangMuatBin = false;
+        private readonly string namaUser;
 
-        public Form1() : this(UserRole.Operator) { }
+        public Form1() : this(UserRole.Operator, "Admin") { }
 
-        public Form1(UserRole peran)
+        public Form1(UserRole peran) : this(peran, "Admin") { }
+
+        public Form1(UserRole peran, string namaUser)
         {
+            this.namaUser = string.IsNullOrWhiteSpace(namaUser) ? "Admin" : namaUser;
             InitializeComponent();
 
             ConfigureWindow();
@@ -788,7 +792,8 @@ namespace SmartTrashBinApp
 
             try
             {
-                DataStore.TambahRiwayat(bin.BinID, jarakSampah, kapasitas, status, alarmAktif);
+                DataStore.TambahRiwayat(DataStore.CompanyCode, bin.BinID, DateTime.Now,
+                    jarakSampah, kapasitas, status, alarmAktif, namaUser);
             }
             catch (Exception ex)
             {
