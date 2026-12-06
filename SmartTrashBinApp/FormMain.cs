@@ -19,7 +19,8 @@ namespace SmartTrashBinApp
         private readonly Color borderKartu = Color.FromArgb(220, 230, 224);
 
         private Panel sidebar, header, contentPanel;
-        private Label lblLogo, lblNamaAplikasi, lblSubAplikasi, lblMenuCaption;
+        private PictureBox picLogo;
+        private Label lblNamaAplikasi, lblSubAplikasi, lblMenuCaption;
         private Label lblJudul, lblJam, lblUser, lblRole, lblAvatar;
         private Button btnHamburger;
         private MenuButton btnBeranda, btnMonitoring, btnData, btnLaporan, btnLogout;
@@ -59,6 +60,7 @@ namespace SmartTrashBinApp
             SuspendLayout();
 
             Text = "Smart Trash Bin";
+            AppBrand.TerapkanIkonForm(this); // Ikon pojok kiri atas & Taskbar seragam
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(1200, 750);
             MinimumSize = new Size(950, 600);
@@ -166,15 +168,13 @@ namespace SmartTrashBinApp
             Controls.Add(sidebar);
             areaKanan.BringToFront();
 
-            lblLogo = new Label
+            picLogo = new PictureBox
             {
-                Text = "♻",
-                Font = new Font("Segoe UI Symbol", 26F),
-                ForeColor = hijauTerang,
-                BackColor = Color.Transparent,
-                TextAlign = ContentAlignment.MiddleCenter
+                Image = AppBrand.GambarLogo(46, denganBackgroundKotak: false),
+                SizeMode = PictureBoxSizeMode.CenterImage,
+                BackColor = Color.Transparent
             };
-            sidebar.Controls.Add(lblLogo);
+            sidebar.Controls.Add(picLogo);
 
             lblNamaAplikasi = new Label
             {
@@ -277,7 +277,7 @@ namespace SmartTrashBinApp
             lblSubAplikasi.Visible = !sidebarLipat;
             lblMenuCaption.Visible = !sidebarLipat;
 
-            lblLogo.Bounds = sidebarLipat
+            picLogo.Bounds = sidebarLipat
                 ? new Rectangle(0, 20, lebar, 52)
                 : new Rectangle(14, 20, 52, 52);
         }

@@ -49,6 +49,7 @@ namespace SmartTrashBinApp
             SuspendLayout();
 
             Text = "Login - Smart Trash Bin Monitoring";
+            AppBrand.TerapkanIkonForm(this); // Ikon pojok kiri atas jendela Login seragam
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -68,8 +69,15 @@ namespace SmartTrashBinApp
             };
             pnlBrand.Paint += PnlBrand_Paint;
 
-            AddBrandLabel("♻", "Segoe UI Symbol", 64F, FontStyle.Regular,
-                Color.White, new Rectangle(115, 40, 160, 100));
+            PictureBox logoLogin = new PictureBox
+            {
+                Image = AppBrand.GambarLogo(84, denganBackgroundKotak: false),
+                SizeMode = PictureBoxSizeMode.CenterImage,
+                BackColor = Color.Transparent,
+                Bounds = new Rectangle(115, 40, 160, 100)
+            };
+            pnlBrand.Controls.Add(logoLogin);
+
             AddBrandLabel("SMART TRASH BIN", "Segoe UI", 22F, FontStyle.Bold,
                 Color.White, new Rectangle(15, 150, 360, 45));
             AddBrandLabel("MONITORING SYSTEM", "Segoe UI", 13F, FontStyle.Regular,
