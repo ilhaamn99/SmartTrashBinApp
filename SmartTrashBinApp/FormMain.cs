@@ -214,8 +214,9 @@ namespace SmartTrashBinApp
             btnData = BuatMenu("\uE74D", "Data Tempat Sampah", 236);
             btnLaporan = BuatMenu("\uE8A5", "Laporan", 292);
 
-            btnData.Visible = true;
-            btnData.Enabled = true;
+            // Hanya Admin boleh akses menu Data Tempat Sampah
+            btnData.Visible = Auth.Bisa(peran, Izin.KelolaData);
+            btnData.Enabled = Auth.Bisa(peran, Izin.KelolaData);
             btnLaporan.Visible = true;
             btnLaporan.Enabled = true;
 
@@ -662,6 +663,17 @@ namespace SmartTrashBinApp
 
         private void TampilkanData()
         {
+            // Cek hak akses: hanya Admin boleh kelola data
+            if (!Auth.Bisa(peran, Izin.KelolaData))
+            {
+                TampilkanInfo("Akses Terbatas",
+                    "Fitur \"Data Tempat Sampah\" hanya tersedia untuk Administrator.\n\n" +
+                    "Hubungi administrator untuk membuat atau mengubah data tempat sampah.",
+                    "\uE711",
+                    btnData);
+                return;
+            }
+
             TampilkanHalaman("Data Tempat Sampah", btnData, new PageData(namaUser, peran));
         }
 

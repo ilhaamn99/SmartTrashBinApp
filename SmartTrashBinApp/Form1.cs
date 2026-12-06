@@ -40,6 +40,7 @@ namespace SmartTrashBinApp
         private List<Pembacaan> riwayatCache = new List<Pembacaan>();
         private bool sedangMuatBin = false;
         private readonly string namaUser;
+        private readonly UserRole peran;
 
         public Form1() : this(UserRole.Operator, "Admin") { }
 
@@ -47,6 +48,7 @@ namespace SmartTrashBinApp
 
         public Form1(UserRole peran, string namaUser)
         {
+            this.peran = peran;
             this.namaUser = string.IsNullOrWhiteSpace(namaUser) ? "Admin" : namaUser;
             InitializeComponent();
 
@@ -445,17 +447,20 @@ namespace SmartTrashBinApp
         // ===================================================
         private void AktifkanAksiUtama()
         {
-            btnSimulate.Enabled = true;
-            btnSimulate.Visible = true;
-            btnReset.Enabled = true;
-            btnReset.Visible = true;
-            btnClearHistory.Enabled = true;
-            btnClearHistory.Visible = true;
+            // Hanya Admin boleh jalankan simulasi dan hapus riwayat
+            bool isAdmin = Auth.Bisa(peran, Izin.JalankanSimulasi) && Auth.Bisa(peran, Izin.HapusRiwayat);
+
+            btnSimulate.Enabled = isAdmin;
+            btnSimulate.Visible = isAdmin;
+            btnReset.Enabled = isAdmin;
+            btnReset.Visible = isAdmin;
+            btnClearHistory.Enabled = isAdmin;
+            btnClearHistory.Visible = isAdmin;
             btnRefreshHistory.Enabled = true;
             btnRefreshHistory.Visible = true;
-            dgvHistory.Columns["colEdit"].Visible = true;
-            dgvHistory.Columns["colDelete"].Visible = true;
-            pnlSimulation.Enabled = true;
+            dgvHistory.Columns["colEdit"].Visible = isAdmin;
+            dgvHistory.Columns["colDelete"].Visible = isAdmin;
+            pnlSimulation.Enabled = isAdmin;
         }
 
         private void Form1_Load(object sender, EventArgs e)

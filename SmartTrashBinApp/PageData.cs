@@ -12,19 +12,21 @@ namespace SmartTrashBinApp
     public class PageData : UserControl
     {
         private readonly string namaUser;
+        private readonly UserRole peran;
         private readonly CultureInfo budaya = new CultureInfo("id-ID");
 
         private StatCard cTotal, cAktif, cNonaktif, cPenuh;
         private RoundedPanel boxCari, kartuTabel;
         private TextBox txtCari;
         private Button chipSemua, chipAktif, chipNonaktif, btnTambah, btnRefresh;
-        private Label lblJumlah, lblKosong;
+        private Label lblJumlah, lblKosong, lblAksesHanya;
         private DataGridView dgv;
         private string filterStatus = "Semua";
 
         public PageData(string namaUser, UserRole peran)
         {
             this.namaUser = namaUser;
+            this.peran = peran;
 
             AutoScaleMode = AutoScaleMode.None;
             BackColor = Tema.HijauMuda;
@@ -43,6 +45,22 @@ namespace SmartTrashBinApp
         // ===================================================
         private void BuatKontrol()
         {
+            // Jika bukan Admin, tampilkan pesan akses terbatas
+            if (!Auth.Bisa(peran, Izin.KelolaData))
+            {
+                lblAksesHanya = new Label
+                {
+                    Text = "⚠  Fitur ini hanya tersedia untuk Administrator.",
+                    Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+                    ForeColor = Tema.Merah,
+                    BackColor = Color.FromArgb(255, 245, 245),
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    Dock = DockStyle.Fill
+                };
+                Controls.Add(lblAksesHanya);
+                return;
+            }
+
             cTotal = new StatCard { Judul = "Total Tempat Sampah", Ikon = "\uE74D", Warna = Tema.Hijau, Sorot = true };
             cAktif = new StatCard { Judul = "Aktif", Ikon = "\uE73E", Warna = Tema.HijauStatus };
             cNonaktif = new StatCard { Judul = "Nonaktif", Ikon = "\uE711", Warna = Tema.Abu };
@@ -471,39 +489,44 @@ namespace SmartTrashBinApp
             awal = data;
 
             AutoScaleMode = AutoScaleMode.None;
-            FormBorderStyle = FormBorderStyle.None;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.White;
             DoubleBuffered = true;
             Opacity = 0;
-            ClientSize = new Size(480, 476);
+            MinimumSize = new Size(400, 350);
+            ClientSize = new Size(500, 500);
+            MaximizeBox = false;
 
-            Controls.Add(new Label
+            Panel pnlMain = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(28) };
+            Controls.Add(pnlMain);
+
+            pnlMain.Controls.Add(new Label
             {
                 Text = data == null ? "Tambah Tempat Sampah" : "Ubah Tempat Sampah",
                 Font = new Font("Segoe UI", 15F, FontStyle.Bold),
                 ForeColor = Tema.TeksGelap,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(28, 26, 424, 32)
+                Bounds = new Rectangle(0, 0, 400, 36)
             });
-            Controls.Add(new Label
+            pnlMain.Controls.Add(new Label
             {
                 Text = "Lengkapi data lokasi tempat sampah di bawah ini.",
                 Font = new Font("Segoe UI", 9.5F),
                 ForeColor = Tema.TeksRedup,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(28, 60, 424, 22)
+                Bounds = new Rectangle(0, 36, 400, 24)
             });
 
             txtKode = new TextBox();
             txtNama = new TextBox();
             txtTinggi = new TextBox();
-            BuatKolom("Kode", txtKode, 98, true);
-            BuatKolom("Nama Lokasi", txtNama, 176, false);
-            BuatKolom("Tinggi Tong (cm)", txtTinggi, 254, false);
+            BuatKolom(pnlMain, "Kode", txtKode, 70, true);
+            BuatKolom(pnlMain, "Nama Lokasi", txtNama, 148, false);
+            BuatKolom(pnlMain, "Tinggi Tong (cm)", txtTinggi, 226, false);
 
             txtKode.Text = data == null ? DataStore.BuatKode() : data.Kode;
             txtNama.Text = data == null ? "" : data.NamaLokasi;
@@ -522,10 +545,10 @@ namespace SmartTrashBinApp
                 BackColor = Color.White,
                 AutoSize = false,
                 Checked = data == null || data.Aktif,
-                Bounds = new Rectangle(28, 340, 424, 28),
+                Bounds = new Rectangle(0, 310, 400, 28),
                 Cursor = Cursors.Hand
             };
-            Controls.Add(chkAktif);
+            pnlMain.Controls.Add(chkAktif);
 
             lblError = new Label
             {
@@ -533,19 +556,19 @@ namespace SmartTrashBinApp
                 ForeColor = Tema.Merah,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(28, 372, 424, 22)
+                Bounds = new Rectangle(0, 342, 400, 32)
             };
-            Controls.Add(lblError);
+            pnlMain.Controls.Add(lblError);
 
-            Button btnSimpan = BuatTombol("Simpan", true, 180);
-            btnSimpan.Location = new Point(480 - 28 - 180, 408);
+            Button btnSimpan = BuatTombol("Simpan", true, 160);
+            btnSimpan.Location = new Point(240, 388);
             btnSimpan.Click += (s, e) => Simpan();
-            Controls.Add(btnSimpan);
+            pnlMain.Controls.Add(btnSimpan);
 
-            Button btnBatal = BuatTombol("Batal", false, 130);
-            btnBatal.Location = new Point(btnSimpan.Left - 12 - 130, 408);
+            Button btnBatal = BuatTombol("Batal", false, 110);
+            btnBatal.Location = new Point(70, 388);
             btnBatal.DialogResult = DialogResult.Cancel;
-            Controls.Add(btnBatal);
+            pnlMain.Controls.Add(btnBatal);
 
             AcceptButton = btnSimpan;
             CancelButton = btnBatal;
@@ -555,16 +578,16 @@ namespace SmartTrashBinApp
                 Region = new Region(p);
         }
 
-        private void BuatKolom(string judul, TextBox tb, int y, bool readOnly)
+        private void BuatKolom(Panel parent, string judul, TextBox tb, int y, bool readOnly)
         {
-            Controls.Add(new Label
+            parent.Controls.Add(new Label
             {
                 Text = judul,
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 ForeColor = Tema.TeksGelap,
                 BackColor = Color.Transparent,
                 AutoSize = false,
-                Bounds = new Rectangle(28, y, 424, 22)
+                Bounds = new Rectangle(0, y, 400, 22)
             });
 
             Color isi = readOnly ? Color.FromArgb(243, 246, 244) : Color.White;
@@ -573,7 +596,7 @@ namespace SmartTrashBinApp
                 Radius = 10,
                 Border = borderInput,
                 Fill = isi,
-                Bounds = new Rectangle(28, y + 24, 424, 42),
+                Bounds = new Rectangle(0, y + 24, 400, 42),
                 Cursor = Cursors.IBeam
             };
 
@@ -583,14 +606,14 @@ namespace SmartTrashBinApp
             tb.ForeColor = readOnly ? Tema.TeksRedup : Tema.TeksGelap;
             tb.ReadOnly = readOnly;
             tb.TabStop = !readOnly;
-            tb.Width = 424 - 28;
+            tb.Width = 400 - 28;
             tb.Location = new Point(14, (42 - tb.Height) / 2);
             tb.GotFocus += (s, e) => { if (!readOnly) { box.Border = Tema.Hijau; box.Invalidate(); } };
             tb.LostFocus += (s, e) => { box.Border = borderInput; box.Invalidate(); };
             box.Click += (s, e) => tb.Focus();
 
             box.Controls.Add(tb);
-            Controls.Add(box);
+            parent.Controls.Add(box);
         }
 
         private Button BuatTombol(string teks, bool utama, int lebar)
@@ -615,24 +638,62 @@ namespace SmartTrashBinApp
 
         private void Simpan()
         {
+            lblError.Text = "";
+
+            // Validasi Nama Lokasi
             string nama = txtNama.Text.Trim();
+            if (string.IsNullOrWhiteSpace(nama))
+            {
+                lblError.Text = "⚠  Nama lokasi tidak boleh kosong.";
+                txtNama.Focus();
+                return;
+            }
             if (nama.Length < 3)
             {
                 lblError.Text = "⚠  Nama lokasi minimal 3 karakter.";
                 txtNama.Focus();
                 return;
             }
+            if (nama.Length > 100)
+            {
+                lblError.Text = "⚠  Nama lokasi maksimal 100 karakter.";
+                txtNama.Focus();
+                return;
+            }
             if (DataStore.NamaTerpakai(nama, awal != null ? awal.Kode : null))
             {
-                lblError.Text = "⚠  Nama lokasi sudah digunakan.";
+                lblError.Text = "⚠  Nama lokasi \"" + nama + "\" sudah digunakan.";
                 txtNama.Focus();
                 return;
             }
 
-            int tinggi;
-            if (!int.TryParse(txtTinggi.Text.Trim(), out tinggi) || tinggi < 10 || tinggi > 200)
+            // Validasi Tinggi Tong
+            string tinggiTeks = txtTinggi.Text.Trim();
+            if (string.IsNullOrWhiteSpace(tinggiTeks))
             {
-                lblError.Text = "⚠  Tinggi tong harus berupa angka 10 – 200 cm.";
+                lblError.Text = "⚠  Tinggi tong tidak boleh kosong.";
+                txtTinggi.Focus();
+                return;
+            }
+
+            int tinggi;
+            if (!int.TryParse(tinggiTeks, out tinggi))
+            {
+                lblError.Text = "⚠  Tinggi tong harus berupa angka (tanpa koma atau huruf).";
+                txtTinggi.Focus();
+                return;
+            }
+
+            if (tinggi <= 0)
+            {
+                lblError.Text = "⚠  Tinggi tong harus positif (> 0 cm).";
+                txtTinggi.Focus();
+                return;
+            }
+
+            if (tinggi < 10 || tinggi > 500)
+            {
+                lblError.Text = "⚠  Tinggi tong harus antara 10 – 500 cm.";
                 txtTinggi.Focus();
                 return;
             }

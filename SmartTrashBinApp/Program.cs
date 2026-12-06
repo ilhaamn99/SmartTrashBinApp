@@ -6,6 +6,8 @@ namespace SmartTrashBinApp
 {
     internal static class Program
     {
+        public static string NamaUserLogin { get; set; } = string.Empty;
+
         [STAThread]
         static void Main()
         {
@@ -24,6 +26,8 @@ namespace SmartTrashBinApp
                     namaUser = login.Username;
                     peran = login.Peran;
                 }
+
+                NamaUserLogin = namaUser;
 
                 DialogResult hasilMenu;
                 using (FormMain menu = new FormMain(namaUser, peran))

@@ -501,38 +501,72 @@ namespace SmartTrashBinApp
             float kiri = area.Left;
             float lebar = area.Width;
             float y = area.Top;
-            float batasFooter = area.Bottom - 26;
+            float batasFooter = area.Bottom - 32;
 
-            using (Font fontJudul = new Font("Segoe UI", 15F, FontStyle.Bold))
+            using (Font fontLogoKop = new Font("Segoe UI", 13F, FontStyle.Bold))
+            using (Font fontSubKop = new Font("Segoe UI", 8.5F))
+            using (Font fontJudul = new Font("Segoe UI", 14F, FontStyle.Bold))
             using (Font fontSubjudul = new Font("Segoe UI", 9F))
             using (Font fontBagian = new Font("Segoe UI", 10F, FontStyle.Bold))
             using (Font fontTabel = new Font("Segoe UI", 8F))
             using (Font fontTabelTebal = new Font("Segoe UI", 8F, FontStyle.Bold))
             using (Font fontRingkasan = new Font("Segoe UI", 9F, FontStyle.Bold))
+            using (Font fontKecil = new Font("Segoe UI", 7F))
             using (SolidBrush kuasTeks = new SolidBrush(Tema.TeksGelap))
             using (SolidBrush kuasRedup = new SolidBrush(Tema.TeksRedup))
             using (SolidBrush kuasUtama = new SolidBrush(Tema.Hijau))
+            using (SolidBrush kuasHijauTua = new SolidBrush(Color.FromArgb(13, 92, 52)))
             using (SolidBrush kuasLatar = new SolidBrush(Tema.HijauMuda))
             using (SolidBrush kuasBaris = new SolidBrush(Color.White))
             using (SolidBrush kuasBarisAlternatif = new SolidBrush(Color.FromArgb(245, 249, 246)))
             using (SolidBrush kuasAlarm = new SolidBrush(Tema.Merah))
+            using (Pen penaBorderTua = new Pen(kuasHijauTua, 2.5F))
             using (Pen penaGaris = new Pen(Color.FromArgb(210, 220, 214)))
             using (StringFormat formatTengah = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
             using (StringFormat formatKiri = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
             using (StringFormat formatKanan = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center })
             {
+                // ===== KOP SURAT (Hanya halaman pertama) =====
+                if (halamanCetak == 1)
+                {
+                    // Logo dengan GDI+
+                    float logoX = kiri;
+                    float logoY = y;
+                    float logoSize = 40;
+                    GambarLogoTrashBin(g, logoX, logoY, logoSize);
+
+                    // Kop teks di sebelah kanan logo
+                    float kopX = kiri + logoSize + 12;
+                    float kopLebar = lebar - logoSize - 12;
+                    g.DrawString("SMART TRASH BIN MONITORING SYSTEM", fontLogoKop, kuasHijauTua,
+                        new RectangleF(kopX, logoY + 2, kopLebar, 18), formatKiri);
+                    g.DrawString("Sistem Pemantauan Kapasitas Tempat Sampah Berbasis Sensor Real-Time", fontSubKop, kuasRedup,
+                        new RectangleF(kopX, logoY + 20, kopLebar, 16), formatKiri);
+
+                    y += logoSize + 8;
+
+                    // Garis pemisah ganda (double border hijau)
+                    g.DrawLine(penaBorderTua, kiri, y, kiri + lebar, y);
+                    y += 3;
+                    g.DrawLine(penaBorderTua, kiri, y, kiri + lebar, y);
+                    y += 12;
+                }
+
+                // ===== JUDUL LAPORAN =====
                 string judul = "LAPORAN MONITORING SMART TRASH BIN";
                 if (halamanCetak > 1) judul += " (Lanjutan)";
-                g.DrawString(judul, fontJudul, kuasUtama, kiri, y);
-                y += 25;
-                g.DrawString("Periode: " + dtDari.Value.ToString("dd MMM yyyy", Indo) + " s/d " +
-                    dtSampai.Value.ToString("dd MMM yyyy", Indo) + "    |    Waktu cetak: " +
-                    DateTime.Now.ToString("dd MMM yyyy HH:mm", Indo), fontSubjudul, kuasTeks, kiri, y);
-                y += 17;
-                g.DrawString("Lokasi: " + cboLokasi.Text + "    |    Status: " + cboStatus.Text,
-                    fontSubjudul, kuasTeks, kiri, y);
+                g.DrawString(judul, fontJudul, kuasHijauTua, kiri, y);
                 y += 20;
 
+                // ===== PERIODE & FILTER =====
+                g.DrawString("Periode: " + dtDari.Value.ToString("dd MMMM yyyy", Indo) + " hingga " +
+                    dtSampai.Value.ToString("dd MMMM yyyy", Indo), fontSubjudul, kuasTeks, kiri, y);
+                y += 14;
+                g.DrawString("Lokasi: " + cboLokasi.Text + "   •   Status: " + cboStatus.Text,
+                    fontSubjudul, kuasTeks, kiri, y);
+                y += 16;
+
+                // ===== KARTU KPI (Hanya halaman pertama) =====
                 if (halamanCetak == 1)
                 {
                     int total = hasil.Count;
@@ -553,18 +587,18 @@ namespace SmartTrashBinApp
                     for (int i = 0; i < labelRingkasan.Length; i++)
                     {
                         float xKartu = kiri + i * lebarKartu;
-                        g.FillRectangle(kuasLatar, xKartu, y, lebarKartu - 5, 38);
-                        g.DrawRectangle(penaGaris, xKartu, y, lebarKartu - 5, 38);
+                        g.FillRectangle(kuasLatar, xKartu, y, lebarKartu - 5, 42);
+                        g.DrawRectangle(penaGaris, xKartu, y, lebarKartu - 5, 42);
                         g.DrawString(labelRingkasan[i], fontSubjudul, kuasRedup,
-                            new RectangleF(xKartu + 6, y + 3, lebarKartu - 17, 15), formatKiri);
-                        g.DrawString(nilaiRingkasan[i], fontRingkasan, kuasTeks,
-                            new RectangleF(xKartu + 6, y + 18, lebarKartu - 17, 17), formatKiri);
+                            new RectangleF(xKartu + 6, y + 3, lebarKartu - 17, 14), formatKiri);
+                        g.DrawString(nilaiRingkasan[i], fontRingkasan, kuasHijauTua,
+                            new RectangleF(xKartu + 6, y + 19, lebarKartu - 17, 18), formatKiri);
                     }
-                    y += 46;
+                    y += 50;
                 }
 
-                g.DrawString("DETAIL PEMBACAAN", fontBagian, kuasTeks, kiri, y);
-                y += 20;
+                g.DrawString("DETAIL PEMBACAAN", fontBagian, kuasHijauTua, kiri, y);
+                y += 18;
 
                 string[] judulKolom = { "No", "Waktu", "Lokasi", "Jarak (cm)", "Kapasitas (%)", "Status", "Alarm" };
                 float[] proporsiKolom = { 0.06F, 0.17F, 0.30F, 0.11F, 0.13F, 0.13F, 0.10F };
@@ -574,7 +608,7 @@ namespace SmartTrashBinApp
                 for (int i = 0; i < proporsiKolom.Length; i++)
                 {
                     lebarKolom[i] = lebar * proporsiKolom[i];
-                    g.FillRectangle(kuasUtama, xKolom, y, lebarKolom[i], tinggiHeader);
+                    g.FillRectangle(kuasHijauTua, xKolom, y, lebarKolom[i], tinggiHeader);
                     g.DrawRectangle(penaGaris, xKolom, y, lebarKolom[i], tinggiHeader);
                     g.DrawString(judulKolom[i], fontTabelTebal, Brushes.White,
                         new RectangleF(xKolom + 3, y + 2, lebarKolom[i] - 6, tinggiHeader - 4), formatTengah);
@@ -616,10 +650,59 @@ namespace SmartTrashBinApp
                     indeksCetak++;
                 }
 
-                g.DrawString("Halaman " + halamanCetak.ToString(Indo), fontSubjudul, kuasRedup,
-                    new RectangleF(kiri, area.Bottom - 22, lebar, 18), formatKanan);
+                // ===== FOOTER =====
+                g.DrawLine(penaGaris, kiri, area.Bottom - 28, kiri + lebar, area.Bottom - 28);
+                string footerKiri = "Dicetak oleh: " + (string.IsNullOrWhiteSpace(Program.NamaUserLogin) ? "Admin" : Program.NamaUserLogin) + " • SmartTrashBinApp";
+                g.DrawString(footerKiri, fontKecil, kuasRedup,
+                    new RectangleF(kiri, area.Bottom - 24, lebar * 0.6F, 16), formatKiri);
+                g.DrawString("Halaman " + halamanCetak.ToString(Indo), fontKecil, kuasRedup,
+                    new RectangleF(kiri, area.Bottom - 24, lebar, 16), formatKanan);
+
                 e.HasMorePages = indeksCetak < hasil.Count;
                 if (e.HasMorePages) halamanCetak++;
+            }
+        }
+
+        private void GambarLogoTrashBin(Graphics g, float x, float y, float ukuran)
+        {
+            // Gambar logo trash bin menggunakan GDI+ dengan warna tema hijau tua
+            Color warnaTua = Color.FromArgb(13, 92, 52);
+            using (Pen penaTua = new Pen(warnaTua, 1.5F))
+            using (SolidBrush kuasHijauTua = new SolidBrush(warnaTua))
+            using (SolidBrush kuasHijauMuda = new SolidBrush(Tema.HijauMuda))
+            {
+                float padding = ukuran * 0.1F;
+                float dalamTong = ukuran - padding * 2;
+                float tinggiTutup = ukuran * 0.15F;
+                float tinggiTong = ukuran * 0.65F;
+                float tinggiAlas = ukuran * 0.15F;
+
+                // Tutup (atas)
+                g.FillRectangle(kuasHijauTua, x + padding * 0.5F, y + padding, ukuran - padding, tinggiTutup);
+                g.DrawRectangle(penaTua, x + padding * 0.5F, y + padding, ukuran - padding, tinggiTutup);
+
+                // Tong utama
+                g.FillRectangle(kuasHijauTua, x + padding, y + padding + tinggiTutup, dalamTong, tinggiTong);
+                g.DrawRectangle(penaTua, x + padding, y + padding + tinggiTutup, dalamTong, tinggiTong);
+
+                // Alas
+                g.FillRectangle(kuasHijauTua, x + padding * 0.5F, y + padding + tinggiTutup + tinggiTong, ukuran - padding, tinggiAlas);
+                g.DrawRectangle(penaTua, x + padding * 0.5F, y + padding + tinggiTutup + tinggiTong, ukuran - padding, tinggiAlas);
+
+                // Panah daur ulang di tengah (3 anak panah)
+                float pusatX = x + ukuran / 2;
+                float pusatY = y + ukuran * 0.5F;
+                float radiusKurva = ukuran * 0.15F;
+
+                for (int i = 0; i < 3; i++)
+                {
+                    double angle = (i * 120 - 90) * Math.PI / 180;
+                    float px = pusatX + radiusKurva * (float)Math.Cos(angle);
+                    float py = pusatY + radiusKurva * (float)Math.Sin(angle);
+                    float px2 = pusatX + radiusKurva * 1.5F * (float)Math.Cos(angle);
+                    float py2 = pusatY + radiusKurva * 1.5F * (float)Math.Sin(angle);
+                    g.DrawLine(penaTua, px, py, px2, py2);
+                }
             }
         }
 
@@ -644,7 +727,43 @@ namespace SmartTrashBinApp
                 try
                 {
                     StringBuilder sb = new StringBuilder();
-                    sb.AppendLine("Waktu;Kode;Lokasi;Jarak (cm);Kapasitas (%);Status;Alarm");
+
+                    // Baris separator untuk Excel agar otomatis memisahkan kolom
+                    sb.AppendLine("sep=;");
+
+                    // ===== HEADER INFORMASI LAPORAN =====
+                    sb.AppendLine("LAPORAN MONITORING SMART TRASH BIN");
+                    sb.AppendLine();
+
+                    // Periode dan Filter
+                    sb.AppendLine("Periode: " + dtDari.Value.ToString("dd MMMM yyyy", Indo) + " hingga " +
+                        dtSampai.Value.ToString("dd MMMM yyyy", Indo));
+                    sb.AppendLine("Lokasi: " + cboLokasi.Text);
+                    sb.AppendLine("Status: " + cboStatus.Text);
+                    sb.AppendLine("Dicetak pada: " + DateTime.Now.ToString("dd MMMM yyyy HH:mm:ss", Indo));
+                    sb.AppendLine("Dicetak oleh: " + (string.IsNullOrWhiteSpace(Program.NamaUserLogin) ? "Admin" : Program.NamaUserLogin));
+                    sb.AppendLine();
+
+                    // ===== RINGKASAN STATISTIK =====
+                    int total = hasil.Count;
+                    double rata = total > 0 ? hasil.Average(p => p.Kapasitas) : 0;
+                    int alarm = hasil.Count(p => p.Alarm);
+                    string terbanyak = total > 0
+                        ? hasil.GroupBy(p => p.StatusText).OrderByDescending(grup => grup.Count()).First().Key
+                        : "-";
+
+                    sb.AppendLine("RINGKASAN STATISTIK");
+                    sb.AppendLine("Total Pembacaan;" + total.ToString("N0", Indo));
+                    sb.AppendLine("Rata-rata Kapasitas;" + rata.ToString("F1", Indo) + "%");
+                    sb.AppendLine("Jumlah Alarm;" + alarm.ToString("N0", Indo));
+                    sb.AppendLine("Status Terbanyak;" + terbanyak);
+                    sb.AppendLine();
+
+                    // ===== HEADER TABEL DETAIL =====
+                    sb.AppendLine("DETAIL PEMBACAAN");
+                    sb.AppendLine("Waktu;Kode Tong;Lokasi;Jarak (cm);Kapasitas (%);Status;Alarm");
+
+                    // ===== DATA DETAIL =====
                     foreach (Pembacaan p in hasil)
                     {
                         sb.AppendLine(string.Join(";", new[]
@@ -658,6 +777,14 @@ namespace SmartTrashBinApp
                             p.Alarm ? "AKTIF" : "MATI"
                         }));
                     }
+
+                    // ===== RINGKASAN AKHIR =====
+                    sb.AppendLine();
+                    sb.AppendLine("RINGKASAN AKHIR");
+                    sb.AppendLine("Rata-rata Kapasitas;" + rata.ToString("F1", Indo) + "%");
+                    sb.AppendLine("Jumlah Data;" + total.ToString("N0", Indo));
+
+                    // Simpan dengan encoding UTF-8 BOM agar Excel langsung terbaca dengan benar
                     File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
 
                     Notif.Tampil(FindForm(), "Ekspor Berhasil",
