@@ -23,7 +23,7 @@ namespace SmartTrashBinApp
         private Label lblNamaAplikasi, lblSubAplikasi, lblMenuCaption;
         private Label lblJudul, lblJam, lblUser, lblRole, lblAvatar;
         private Button btnHamburger;
-        private MenuButton btnBeranda, btnMonitoring, btnData, btnLaporan, btnLogout;
+        private MenuButton btnBeranda, btnMonitoring, btnData, btnLaporan, btnHardware, btnLogout;
         private Timer jam;
         private readonly ToolTip tip = new ToolTip();
         private readonly CultureInfo budaya = new CultureInfo("id-ID");
@@ -213,6 +213,7 @@ namespace SmartTrashBinApp
             btnMonitoring = BuatMenu("\uE7F4", "Monitoring", 180);
             btnData = BuatMenu("\uE74D", "Data Tempat Sampah", 236);
             btnLaporan = BuatMenu("\uE8A5", "Laporan", 292);
+            btnHardware = BuatMenu("\uE839", "Hardware IoT", 348);
 
             // Hanya Admin boleh akses menu Data Tempat Sampah
             btnData.Visible = Auth.Bisa(peran, Izin.KelolaData);
@@ -224,6 +225,7 @@ namespace SmartTrashBinApp
             btnMonitoring.Click += (s, e) => TampilkanMonitoring();
             btnData.Click += (s, e) => TampilkanData();
             btnLaporan.Click += (s, e) => TampilkanLaporan();
+            btnHardware.Click += (s, e) => TampilkanHardwareIoT();
 
             btnLogout = new MenuButton
             {
@@ -264,7 +266,7 @@ namespace SmartTrashBinApp
             int lebar = sidebarLipat ? 76 : 240;
             sidebar.Width = lebar;
 
-            MenuButton[] menu = { btnBeranda, btnMonitoring, btnData, btnLaporan };
+            MenuButton[] menu = { btnBeranda, btnMonitoring, btnData, btnLaporan, btnHardware };
             foreach (MenuButton b in menu)
             {
                 b.Lipat = sidebarLipat;
@@ -285,7 +287,7 @@ namespace SmartTrashBinApp
 
         private void SetAktif(MenuButton aktif)
         {
-            MenuButton[] menu = { btnBeranda, btnMonitoring, btnData, btnLaporan };
+            MenuButton[] menu = { btnBeranda, btnMonitoring, btnData, btnLaporan, btnHardware };
             foreach (MenuButton b in menu) b.Aktif = (b == aktif);
         }
 
@@ -680,6 +682,11 @@ namespace SmartTrashBinApp
         private void TampilkanLaporan()
         {
             TampilkanHalaman("Laporan", btnLaporan, new PageLaporan());
+        }
+
+        private void TampilkanHardwareIoT()
+        {
+            TampilkanHalaman("Hardware IoT", btnHardware, new PageHardwareIoT());
         }
 
         private void TampilkanInfo(string judul, string pesan, string ikon, MenuButton menu)
