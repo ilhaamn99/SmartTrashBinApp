@@ -3,8 +3,8 @@
 #include <ESP32Servo.h>
 
 // Isi kredensial Wi-Fi sebelum mengunggah firmware.
-const char* WIFI_SSID = "GANTI_DENGAN_SSID_WIFI";
-const char* WIFI_PASSWORD = "GANTI_DENGAN_PASSWORD_WIFI";
+const char* WIFI_SSID = "A25 milik rizki";
+const char* WIFI_PASSWORD = "p@ssw0rd";
 
 // Panduan wiring breadboard mini 400 titik:
 // 1. Sambungkan GND ESP32 ke rel ground breadboard dan ground catu daya servo.
@@ -22,9 +22,9 @@ const char* WIFI_PASSWORD = "GANTI_DENGAN_PASSWORD_WIFI";
 //    rel yang terputus di tengah dijumper. Jangan masukkan 5V ke GPIO ESP32.
 // Library Arduino tambahan: ESP32Servo. Serial USB memakai CP2102 pada 115200 bps.
 
-const int PIN_TRIG = 5;
-const int PIN_ECHO = 18;
-const int PIN_BUZZER = 12;
+const int PIN_TRIG = 14;
+const int PIN_ECHO = 27;
+const int PIN_BUZZER = 26;
 const int PIN_SERVO = 13;
 const float TINGGI_TONG_CM = 50.0f;
 const float JARAK_PENUH_CM = 5.0f;

@@ -64,7 +64,11 @@ namespace SmartTrashBinApp
             cmbMode.SelectedIndex = 0;
             cmbMode.SelectedIndexChanged += (s, e) => AturPilihanKoneksi();
             cmbBin.SelectedIndexChanged += (s, e) => ResetPenyimpanan();
-            btnRefreshPort.Click += (s, e) => RefreshPort();
+            btnRefreshPort.Click += (s, e) =>
+            {
+                if (timerHttp == null && serial == null) cmbMode.SelectedIndex = 1;
+                RefreshPort(true);
+            };
             btnKoneksi.Click += (s, e) => { if (timerHttp != null || serial != null) Disconnect(); else Connect(); };
             AturPilihanKoneksi();
         }
@@ -81,7 +85,7 @@ namespace SmartTrashBinApp
                 AutoScroll = true
             };
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 205));
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 282));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 65));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             Controls.Add(root);
@@ -97,10 +101,12 @@ namespace SmartTrashBinApp
             cfg.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             cfg.Controls.Add(BuatJudul("Mode koneksi"), 0, 0);
             cmbMode.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbMode.MinimumSize = new Size(230, 0);
             cmbMode.Items.AddRange(new object[] { "Wi-Fi (IP Address)", "Kabel USB (COM Port)" });
             cfg.Controls.Add(cmbMode, 1, 0);
             cfg.Controls.Add(BuatJudul("Tempat sampah"), 2, 0);
             cmbBin.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbBin.MinimumSize = new Size(230, 0);
             cfg.Controls.Add(cmbBin, 3, 0);
             cfg.Controls.Add(BuatJudul("Alamat ESP32"), 0, 1);
             txtIp.Text = "192.168.43.100";
@@ -125,27 +131,42 @@ namespace SmartTrashBinApp
             TableLayoutPanel live = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, BackColor = hijauMuda, Padding = new Padding(0, 12, 0, 0) };
             live.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             live.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            live.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
-            live.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
+            live.RowStyles.Add(new RowStyle(SizeType.Absolute, 160));
+            live.RowStyles.Add(new RowStyle(SizeType.Absolute, 110));
             Panel kapasitas = Kartu();
             kapasitas.Padding = new Padding(18);
+            TableLayoutPanel kapasitasGrid = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = Color.White, Margin = new Padding(0) };
+            kapasitasGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            kapasitasGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+            kapasitasGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+            kapasitasGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             Label title = BuatJudul("Kapasitas tong");
-            title.Dock = DockStyle.Top;
+            title.AutoSize = false;
+            title.Dock = DockStyle.Fill;
+            title.Margin = new Padding(0);
+            title.TextAlign = ContentAlignment.MiddleLeft;
             lblPersen.Text = "--%";
             lblPersen.Font = new Font("Segoe UI", 32F, FontStyle.Bold);
             lblPersen.ForeColor = hijau;
-            lblPersen.Dock = DockStyle.Top;
-            barKapasitas.Dock = DockStyle.Top;
+            lblPersen.AutoSize = false;
+            lblPersen.Dock = DockStyle.Fill;
+            lblPersen.Margin = new Padding(0);
+            lblPersen.TextAlign = ContentAlignment.MiddleLeft;
+            barKapasitas.Dock = DockStyle.Fill;
+            barKapasitas.Margin = new Padding(0);
             barKapasitas.Height = 22;
             barKapasitas.Maximum = 100;
-            kapasitas.Controls.Add(barKapasitas);
-            kapasitas.Controls.Add(lblPersen);
-            kapasitas.Controls.Add(title);
+            kapasitasGrid.Controls.Add(title, 0, 0);
+            kapasitasGrid.Controls.Add(lblPersen, 0, 1);
+            kapasitasGrid.Controls.Add(barKapasitas, 0, 2);
+            kapasitas.Controls.Add(kapasitasGrid);
             live.Controls.Add(kapasitas, 0, 0);
 
             Panel sensor = Kartu();
             sensor.Controls.Add(new Label { Text = "Jarak sensor", Font = new Font("Segoe UI", 9.5F, FontStyle.Bold), ForeColor = teksRedup, BackColor = Color.White, Location = new Point(18, 15), AutoSize = true });
             lblJarak = Nilai("-- cm");
+            lblJarak.Dock = DockStyle.None;
+            lblJarak.AutoSize = false;
             lblJarak.Location = new Point(18, 45);
             lblJarak.Size = new Size(260, 70);
             sensor.Controls.Add(lblJarak);
@@ -154,12 +175,14 @@ namespace SmartTrashBinApp
             Panel status = Kartu();
             status.Padding = new Padding(18, 8, 18, 8);
             lblStatusTong = Nilai("Belum terhubung");
-            lblStatusTong.Location = new Point(18, 35);
+            lblStatusTong.Dock = DockStyle.None;
+            lblStatusTong.AutoSize = false;
+            lblStatusTong.Location = new Point(18, 45);
             lblStatusTong.Size = new Size(300, 45);
             lblStatusTong.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             status.Controls.Add(lblStatusTong);
             Label judulStatus = BuatJudul("Status tong");
-            judulStatus.Location = new Point(18, 12);
+            judulStatus.Location = new Point(18, 14);
             status.Controls.Add(judulStatus);
             live.Controls.Add(status, 0, 1);
             Panel kunci = Kartu();
@@ -185,13 +208,17 @@ namespace SmartTrashBinApp
             root.Controls.Add(buttons, 0, 2);
 
             Panel statusPanel = Kartu();
-            statusPanel.Padding = new Padding(12, 7, 12, 7);
+            statusPanel.Padding = new Padding(25, 7, 12, 7);
             lblKoneksi.Text = "Terputus";
+            lblKoneksi.AutoSize = false;
+            lblKoneksi.Width = 140;
             lblKoneksi.Dock = DockStyle.Left;
+            lblKoneksi.TextAlign = ContentAlignment.MiddleLeft;
             lblIpPerangkat.Text = "IP: -";
             lblIpPerangkat.Dock = DockStyle.Right;
             lblPesan.Text = "Pilih tempat sampah dan hubungkan perangkat.";
             lblPesan.Dock = DockStyle.Fill;
+            lblPesan.TextAlign = ContentAlignment.MiddleLeft;
             statusPanel.Controls.Add(lblPesan);
             statusPanel.Controls.Add(lblIpPerangkat);
             statusPanel.Controls.Add(lblKoneksi);
@@ -255,24 +282,32 @@ namespace SmartTrashBinApp
             return pilihan == null ? null : pilihan.Bin;
         }
 
-        private void RefreshPort()
+        private void RefreshPort(bool tampilkanHasil = false)
         {
-            string terpilih = cmbPort.SelectedItem as string;
             cmbPort.Items.Clear();
             string[] ports = SerialPort.GetPortNames();
             Array.Sort(ports, StringComparer.OrdinalIgnoreCase);
             cmbPort.Items.AddRange(ports);
-            if (terpilih != null && cmbPort.Items.Contains(terpilih)) cmbPort.SelectedItem = terpilih;
-            else if (cmbPort.Items.Count > 0) cmbPort.SelectedIndex = 0;
+            if (ports.Length > 0)
+            {
+                cmbPort.SelectedIndex = 0;
+                if (tampilkanHasil) lblPesan.Text = "Ditemukan " + ports.Length.ToString(CultureInfo.InvariantCulture) + " port serial: " + ports[0];
+            }
+            else
+            {
+                cmbPort.SelectedIndex = -1;
+                if (tampilkanHasil) lblPesan.Text = "Tidak ada perangkat USB/COM terdeteksi. Pastikan kabel data ESP32 tercolok.";
+            }
             AturPilihanKoneksi();
         }
 
         private void AturPilihanKoneksi()
         {
             bool wifi = cmbMode.SelectedIndex == 0;
-            txtIp.Enabled = wifi && timerHttp == null && serial == null;
-            cmbPort.Enabled = !wifi && timerHttp == null && serial == null;
-            btnRefreshPort.Enabled = !wifi && timerHttp == null && serial == null;
+            bool tidakTerhubung = timerHttp == null && serial == null;
+            txtIp.Enabled = wifi && tidakTerhubung;
+            cmbPort.Enabled = !wifi && tidakTerhubung;
+            btnRefreshPort.Enabled = tidakTerhubung;
         }
 
         private void Connect()
@@ -359,13 +394,13 @@ namespace SmartTrashBinApp
         {
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(address);
             request.Method = "GET";
-            request.Timeout = 1800;
-            request.ReadWriteTimeout = 1800;
+            request.Timeout = 10000;
+            request.ReadWriteTimeout = 10000;
             Task<WebResponse> responseTask = request.GetResponseAsync();
-            if (await Task.WhenAny(responseTask, Task.Delay(2000)) != responseTask)
+            if (await Task.WhenAny(responseTask, Task.Delay(10000)) != responseTask)
             {
                 request.Abort();
-                throw new TimeoutException("ESP32 tidak merespons dalam 2 detik.");
+                throw new TimeoutException("ESP32 tidak merespons dalam 10 detik.");
             }
             using (WebResponse response = await responseTask)
             using (System.IO.Stream stream = response.GetResponseStream())
