@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace SmartTrashBinApp
@@ -94,6 +95,16 @@ namespace SmartTrashBinApp
             dgv.DefaultCellStyle.SelectionForeColor = Tema.TeksGelap;
             dgv.DefaultCellStyle.Padding = new Padding(12, 0, 0, 0);
             dgv.RowTemplate.Height = 44;
+            dgv.CellMouseEnter += (s, e) =>
+            {
+                if (e.RowIndex >= 0 && !dgv.Rows[e.RowIndex].Selected)
+                    dgv.Rows[e.RowIndex].DefaultCellStyle.BackColor = Color.FromArgb(245, 250, 247);
+            };
+            dgv.CellMouseLeave += (s, e) =>
+            {
+                if (e.RowIndex >= 0 && !dgv.Rows[e.RowIndex].Selected)
+                    dgv.Rows[e.RowIndex].DefaultCellStyle.BackColor = Color.White;
+            };
         }
     }
 
@@ -106,12 +117,15 @@ namespace SmartTrashBinApp
         public string Ikon { get; set; } = "\uE946";
         public Color Warna { get; set; } = Tema.Hijau;
         public bool Sorot { get; set; }   // true = kartu hijau penuh
+        private bool hover;
 
         public StatCard()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Height = 92;
+            MouseEnter += (s, e) => { hover = true; Invalidate(); };
+            MouseLeave += (s, e) => { hover = false; Invalidate(); };
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -124,10 +138,16 @@ namespace SmartTrashBinApp
             Rectangle r = new Rectangle(0, 0, Width - 1, Height - 1);
             using (GraphicsPath p = UI.RoundRect(r, 16))
             {
-                using (SolidBrush b = new SolidBrush(Sorot ? Warna : Color.White))
+                if (!Sorot)
+                {
+                    using (GraphicsPath shadow = UI.RoundRect(new Rectangle(2, 3, Width - 5, Height - 5), 16))
+                    using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(hover ? 24 : 14, 20, 91, 59)))
+                        g.FillPath(shadowBrush, shadow);
+                }
+                using (SolidBrush b = new SolidBrush(Sorot ? Warna : (hover ? Color.FromArgb(252, 255, 253) : Color.White)))
                     g.FillPath(b, p);
                 if (!Sorot)
-                    using (Pen pen = new Pen(Tema.Garis, 1.5f))
+                    using (Pen pen = new Pen(hover ? UI.Tint(Tema.Garis, 48) : Tema.Garis, hover ? 1.8f : 1.5f))
                         g.DrawPath(pen, p);
             }
 
@@ -143,7 +163,7 @@ namespace SmartTrashBinApp
             using (Font uji = new Font("Segoe UI", 20F, FontStyle.Bold))
                 if (g.MeasureString(Nilai, uji).Width > Width - 36 - 44) ukuran = 15F;
 
-            using (Font fn = new Font("Segoe UI", ukuran, FontStyle.Bold))
+            using (Font fn = new Font("Consolas", ukuran, FontStyle.Bold))
             using (SolidBrush bn = new SolidBrush(cNilai))
                 g.DrawString(Nilai, fn, bn, 18, ukuran > 16 ? 28 : 33);
 
@@ -192,7 +212,7 @@ namespace SmartTrashBinApp
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             g.Clear(Parent != null ? Parent.BackColor : SystemColors.Control);
 
-            int sisi = Math.Min(Height - 8, Width / 2);
+            int sisi = Math.Min(Height - 10, (int)(Width * 0.44));
             if (sisi < 60) sisi = Math.Max(40, Math.Min(Width, Height) - 8);
             Rectangle ring = new Rectangle(4, (Height - sisi) / 2, sisi, sisi);
             int tebal = Math.Max(14, (int)(sisi * 0.17f));
@@ -238,8 +258,8 @@ namespace SmartTrashBinApp
             }
 
             // Legenda
-            int xLegenda = ring.Right + 18;
-            if (Width - xLegenda > 130)
+            int xLegenda = ring.Right + 14;
+            if (Width - xLegenda > 155)
             {
                 int tinggiBaris = 26;
                 int y0 = (Height - Data.Count * tinggiBaris) / 2;
@@ -273,11 +293,57 @@ namespace SmartTrashBinApp
         public List<string> Label = new List<string>();
         public Color Warna = Tema.HijauStatus;
         public double Maks = 100;
+        private readonly Timer timerGaris;
+        private readonly ToolTip tooltip = new ToolTip();
+        private float kemajuanGaris = 1f;
 
         public LineChart()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            timerGaris = new Timer { Interval = 16 };
+            timerGaris.Tick += (s, e) =>
+            {
+                kemajuanGaris = Math.Min(1f, kemajuanGaris + 0.045f);
+                Invalidate();
+                if (kemajuanGaris >= 1f) timerGaris.Stop();
+            };
+        }
+
+        public void MulaiAnimasi()
+        {
+            kemajuanGaris = UI.ReducedMotion ? 1f : 0f;
+            if (kemajuanGaris < 1f) timerGaris.Start();
+            Invalidate();
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            int titik = -1;
+            double jarak = 12 * 12;
+            RectangleF plot = new RectangleF(42, 10, Width - 58, Height - 38);
+            if (plot.Width <= 0 || plot.Height <= 0 || Nilai.Count == 0) return;
+            for (int i = 0; i < Nilai.Count; i++)
+            {
+                float x = Nilai.Count == 1 ? plot.Left + plot.Width / 2 : plot.Left + plot.Width * i / (Nilai.Count - 1f);
+                float y = plot.Bottom - (float)(Math.Max(0, Math.Min(Maks, Nilai[i])) / Maks) * plot.Height;
+                double dx = e.X - x, dy = e.Y - y;
+                double d = dx * dx + dy * dy;
+                if (d < jarak) { jarak = d; titik = i; }
+            }
+            if (titik >= 0)
+            {
+                string label = titik < Label.Count ? Label[titik] + "  •  " : "";
+                tooltip.Show(label + Nilai[titik].ToString("0.0", CultureInfo.GetCultureInfo("id-ID")) + "%", this, e.Location.X + 12, e.Location.Y + 12, 1800);
+            }
+            else tooltip.Hide(this);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            tooltip.Hide(this);
+            base.OnMouseLeave(e);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -332,7 +398,8 @@ namespace SmartTrashBinApp
 
             if (n >= 2)
             {
-                g.SetClip(new RectangleF(plot.Left - 4, plot.Top - 4, plot.Width + 8, plot.Height + 8));
+                float lebarTerlihat = Math.Max(1f, plot.Width * kemajuanGaris);
+                g.SetClip(new RectangleF(plot.Left - 4, plot.Top - 4, lebarTerlihat + 8, plot.Height + 8));
 
                 using (GraphicsPath area = new GraphicsPath())
                 {

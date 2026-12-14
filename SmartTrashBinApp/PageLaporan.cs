@@ -32,6 +32,9 @@ namespace SmartTrashBinApp
 
         private List<Pembacaan> hasil = new List<Pembacaan>();
         private List<TempatSampah> daftarLokasi = new List<TempatSampah>();
+        private readonly Font fBoldCell = new Font("Segoe UI", 9F, FontStyle.Bold);
+        private bool sedangMuatFilter = false;
+        private bool sedangProses = false;
 
         public PageLaporan()
         {
@@ -39,9 +42,10 @@ namespace SmartTrashBinApp
             BackColor = Tema.HijauMuda;
             Font = new Font("Segoe UI", 9F);
             DoubleBuffered = true;
-            AutoScroll = true;
+            AutoScroll = false;
 
             BuatKontrol();
+            VisibleChanged += PageLaporan_VisibleChanged;
             Resize += (s, e) => Susun();
             Susun();
             Tampilkan(false);
@@ -61,14 +65,18 @@ namespace SmartTrashBinApp
 
             dtDari = BuatTanggal(DateTime.Today.AddDays(-6));
             dtSampai = BuatTanggal(DateTime.Today);
+            dtDari.ValueChanged += (s, e) => { if (!sedangMuatFilter && dtDari.Value.Date <= dtSampai.Value.Date) Tampilkan(false); };
+            dtSampai.ValueChanged += (s, e) => { if (!sedangMuatFilter && dtDari.Value.Date <= dtSampai.Value.Date) Tampilkan(false); };
 
             cboLokasi = BuatCombo();
             cboLokasi.DropDownWidth = 280;
             MuatLokasi();
+            cboLokasi.SelectedIndexChanged += (s, e) => { if (!sedangMuatFilter) Tampilkan(true); };
 
             cboStatus = BuatCombo();
             cboStatus.Items.AddRange(new object[] { "Semua Status", "NORMAL", "HAMPIR PENUH", "PENUH" });
             cboStatus.SelectedIndex = 0;
+            cboStatus.SelectedIndexChanged += (s, e) => { if (!sedangMuatFilter) Tampilkan(true); };
 
             btnTampil = new Button
             {
@@ -239,19 +247,27 @@ namespace SmartTrashBinApp
         // Isi dropdown lokasi dari database (mempertahankan pilihan lama)
         private void MuatLokasi()
         {
-            int idLama = 0;
-            if (cboLokasi.SelectedIndex > 0 && cboLokasi.SelectedIndex - 1 < daftarLokasi.Count)
-                idLama = daftarLokasi[cboLokasi.SelectedIndex - 1].BinID;
+            sedangMuatFilter = true;
+            try
+            {
+                int idLama = 0;
+                if (cboLokasi.SelectedIndex > 0 && cboLokasi.SelectedIndex - 1 < daftarLokasi.Count)
+                    idLama = daftarLokasi[cboLokasi.SelectedIndex - 1].BinID;
 
-            daftarLokasi = DataStore.Tong.Where(x => !x.IsDeleted).OrderBy(x => x.Kode).ToList();
+                daftarLokasi = DataStore.Tong.Where(x => !x.IsDeleted).OrderBy(x => x.Kode).ToList();
 
-            cboLokasi.Items.Clear();
-            cboLokasi.Items.Add("Semua Lokasi");
-            foreach (TempatSampah t in daftarLokasi)
-                cboLokasi.Items.Add(t.Kode + " - " + t.NamaLokasi);
+                cboLokasi.Items.Clear();
+                cboLokasi.Items.Add("Semua Lokasi");
+                foreach (TempatSampah t in daftarLokasi)
+                    cboLokasi.Items.Add(t.Kode + " - " + t.NamaLokasi);
 
-            int idx = daftarLokasi.FindIndex(x => x.BinID == idLama);
-            cboLokasi.SelectedIndex = idx >= 0 ? idx + 1 : 0;
+                int idx = daftarLokasi.FindIndex(x => x.BinID == idLama);
+                cboLokasi.SelectedIndex = idx >= 0 ? idx + 1 : 0;
+            }
+            finally
+            {
+                sedangMuatFilter = false;
+            }
         }
 
         private static string LokasiTeks(Pembacaan p)
@@ -263,72 +279,86 @@ namespace SmartTrashBinApp
         // ===================================================
         //  LAYOUT
         // ===================================================
+        public void SesuaikanUkuranKonten()
+        {
+            Susun();
+        }
+
         private void Susun()
         {
-            if (AutoScrollPosition.Y != 0) AutoScrollPosition = Point.Empty;
-
             const int pad = 24, oy = 20, gap = 16;
+            int ox = pad;
             int w = ClientSize.Width - pad * 2;
-            int h = ClientSize.Height;
-            if (w < 500 || h < 200) return;
+            if (w < 460) return;
 
-            // ----- Filter -----
-            bool tombolSatuBaris = w >= 1120;
-            int filterH = tombolSatuBaris ? 68 : 110;
-            kartuFilter.SetBounds(pad, oy, w, filterH);
+            SuspendLayout();
+            try
+            {
+                // ----- Filter (jarak vertikal 14px antara baris input dan baris tombol aksi) -----
+                bool tombolSatuBaris = w >= 1120;
+                int filterH = tombolSatuBaris ? 68 : 120;
+                kartuFilter.SetBounds(ox, oy, w, filterH);
 
-            int jarakField = w < 800 ? 8 : 14;
-            float skalaField = Math.Min(1f, (w - 64) / 630f);
-            int lebarTanggal = Math.Max(95, (int)(140 * skalaField));
-            int lebarLokasi = Math.Max(130, (int)(200 * skalaField));
-            int lebarStatus = Math.Max(110, (int)(150 * skalaField));
-            int x = 20;
-            lblDari.Location = new Point(x, 9);
-            dtDari.SetBounds(x, 30, lebarTanggal, 28); x += lebarTanggal + jarakField;
-            lblSampai.Location = new Point(x, 9);
-            dtSampai.SetBounds(x, 30, lebarTanggal, 28); x += lebarTanggal + jarakField;
-            lblLokasi.Location = new Point(x, 9);
-            cboLokasi.SetBounds(x, 30, lebarLokasi, 28); x += lebarLokasi + jarakField;
-            lblStatus.Location = new Point(x, 9);
-            cboStatus.SetBounds(x, 30, lebarStatus, 28);
+                int jarakField = w < 800 ? 8 : 14;
+                float skalaField = Math.Min(1f, (w - 64) / 630f);
+                int lebarTanggal = Math.Max(95, (int)(140 * skalaField));
+                int lebarLokasi = Math.Max(130, (int)(200 * skalaField));
+                int lebarStatus = Math.Max(110, (int)(150 * skalaField));
+                int x = 20;
+                lblDari.Location = new Point(x, 9);
+                dtDari.SetBounds(x, 30, lebarTanggal, 28); x += lebarTanggal + jarakField;
+                lblSampai.Location = new Point(x, 9);
+                dtSampai.SetBounds(x, 30, lebarTanggal, 28); x += lebarTanggal + jarakField;
+                lblLokasi.Location = new Point(x, 9);
+                cboLokasi.SetBounds(x, 30, lebarLokasi, 28); x += lebarLokasi + jarakField;
+                lblStatus.Location = new Point(x, 9);
+                cboStatus.SetBounds(x, 30, lebarStatus, 28);
 
-            const int lebarTampil = 110, lebarCetak = 120, lebarEkspor = 130, jarakTombol = 8;
-            int awalTombol = w - 20 - lebarTampil - lebarCetak - lebarEkspor - jarakTombol * 2;
-            int yTombol = tombolSatuBaris ? 26 : 66;
-            btnTampil.SetBounds(awalTombol, yTombol, lebarTampil, 36);
-            btnCetak.SetBounds(awalTombol + lebarTampil + jarakTombol, yTombol, lebarCetak, 36);
-            btnEkspor.SetBounds(awalTombol + lebarTampil + jarakTombol + lebarCetak + jarakTombol, yTombol, lebarEkspor, 36);
+                const int lebarTampil = 110, lebarCetak = 120, lebarEkspor = 130, jarakTombol = 8;
+                int awalTombol = w - 20 - lebarTampil - lebarCetak - lebarEkspor - jarakTombol * 2;
+                int yTombol = tombolSatuBaris ? 26 : 72; // 30 + 28 + 14 = 72 (jarak vertikal 14px)
+                btnTampil.SetBounds(awalTombol, yTombol, lebarTampil, 36);
+                btnCetak.SetBounds(awalTombol + lebarTampil + jarakTombol, yTombol, lebarCetak, 36);
+                btnEkspor.SetBounds(awalTombol + lebarTampil + jarakTombol + lebarCetak + jarakTombol, yTombol, lebarEkspor, 36);
 
-            // ----- Ringkasan (tinggi 92) -----
-            int statY = oy + filterH + gap;
-            int cw = (w - gap * 3) / 4;
-            cTotal.SetBounds(pad, statY, cw, 92);
-            cRata.SetBounds(pad + (cw + gap), statY, cw, 92);
-            cAlarm.SetBounds(pad + (cw + gap) * 2, statY, cw, 92);
-            cTerbanyak.SetBounds(pad + (cw + gap) * 3, statY, w - (cw + gap) * 3, 92);
+                // ----- Ringkasan (tinggi 92) -----
+                int statY = oy + filterH + gap;
+                int cw = (w - gap * 3) / 4;
+                cTotal.SetBounds(ox, statY, cw, 92);
+                cRata.SetBounds(ox + (cw + gap), statY, cw, 92);
+                cAlarm.SetBounds(ox + (cw + gap) * 2, statY, cw, 92);
+                cTerbanyak.SetBounds(ox + (cw + gap) * 3, statY, w - (cw + gap) * 3, 92);
 
-            // ----- Grafik (tinggi 190) -----
-            int chartY = statY + 92 + gap;
-            int chartH = 190;
-            int trenW = (int)((w - gap) * 0.62);
-            kartuTren.SetBounds(pad, chartY, trenW, chartH);
-            kartuDonut.SetBounds(pad + trenW + gap, chartY, w - trenW - gap, chartH);
+                // ----- Grafik (tinggi 190) -----
+                int chartY = statY + 92 + gap;
+                int chartH = 190;
+                int trenW = (int)((w - gap) * 0.62);
+                kartuTren.SetBounds(ox, chartY, trenW, chartH);
+                kartuDonut.SetBounds(ox + trenW + gap, chartY, w - trenW - gap, chartH);
 
-            lblJudulTren.Location = new Point(20, 14);
-            grafik.SetBounds(12, 44, kartuTren.Width - 24, chartH - 52);
-            lblJudulDonut.Location = new Point(20, 14);
-            donut.SetBounds(12, 44, kartuDonut.Width - 24, chartH - 52);
+                lblJudulTren.Location = new Point(20, 14);
+                grafik.SetBounds(12, 44, kartuTren.Width - 24, chartH - 52);
+                lblJudulDonut.Location = new Point(20, 14);
+                donut.SetBounds(12, 44, kartuDonut.Width - 24, chartH - 52);
 
-            // ----- Tabel -----
-            int tabelY = chartY + chartH + gap;
-            int minTabel = 190;
-            kartuTabel.SetBounds(pad, tabelY, w, Math.Max(minTabel, h - tabelY - 16));
-            lblJudulTabel.Location = new Point(20, 14);
-            lblHasil.Location = new Point(kartuTabel.Width - 20 - lblHasil.Width, 18);
-            dgv.SetBounds(10, 46, kartuTabel.Width - 20, kartuTabel.Height - 56);
-            lblKosong.SetBounds(0, dgv.ColumnHeadersHeight + 20, dgv.Width, 40);
+                // ----- Tabel Detail Pembacaan (tinggi tetap 360px untuk DataGridView) -----
+                int tabelY = chartY + chartH + gap;
+                const int tinggiDgv = 360;
+                int tinggiKartuTabel = tinggiDgv + 56;
+                kartuTabel.SetBounds(ox, tabelY, w, tinggiKartuTabel);
+                lblJudulTabel.Location = new Point(20, 14);
+                lblHasil.Location = new Point(kartuTabel.Width - 20 - lblHasil.Width, 18);
+                dgv.SetBounds(10, 46, kartuTabel.Width - 20, tinggiDgv);
+                lblKosong.SetBounds(0, dgv.ColumnHeadersHeight + 20, dgv.Width, 40);
 
-            AutoScrollMinSize = new Size(0, tabelY + minTabel + 16);
+                int parentH = Parent != null ? Parent.ClientSize.Height : 0;
+                int targetH = Math.Max(parentH, kartuTabel.Bottom + 30);
+                if (Height != targetH) Height = targetH;
+            }
+            finally
+            {
+                ResumeLayout(false);
+            }
         }
 
         // ===================================================
@@ -370,7 +400,7 @@ namespace SmartTrashBinApp
 
             string terbanyak = "-";
             if (total > 0)
-                terbanyak = hasil.GroupBy(p => p.StatusText)
+                terbanyak = hasil.GroupBy(p => string.IsNullOrWhiteSpace(p.StatusText) ? "NORMAL" : p.StatusText)
                                  .OrderByDescending(x => x.Count())
                                  .First().Key;
 
@@ -381,6 +411,11 @@ namespace SmartTrashBinApp
             cTerbanyak.Warna = total > 0 ? Tema.WarnaStatus(terbanyak) : Tema.Biru;
 
             foreach (StatCard c in new[] { cTotal, cRata, cAlarm, cTerbanyak }) c.Invalidate();
+        }
+
+        private void PageLaporan_VisibleChanged(object sender, EventArgs e)
+        {
+            if (Visible && grafik != null) grafik.MulaiAnimasi();
         }
 
         private void IsiGrafik()
@@ -433,7 +468,7 @@ namespace SmartTrashBinApp
 
                 DataGridViewCell sel = dgv.Rows[i].Cells["colAlarm"];
                 sel.Style.ForeColor = p.Alarm ? Tema.Merah : Tema.HijauStatus;
-                sel.Style.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+                sel.Style.Font = fBoldCell;
             }
             dgv.ClearSelection();
 
@@ -460,6 +495,7 @@ namespace SmartTrashBinApp
         // ===================================================
         private void Cetak()
         {
+            if (sedangProses) return;
             if (hasil.Count == 0)
             {
                 Notif.Tampil(FindForm(), "Tidak Ada Data",
@@ -467,6 +503,8 @@ namespace SmartTrashBinApp
                 return;
             }
 
+            sedangProses = true;
+            btnCetak.Enabled = false;
             try
             {
                 using (PrintDocument dokumen = new PrintDocument())
@@ -491,6 +529,11 @@ namespace SmartTrashBinApp
             catch (Exception ex)
             {
                 Notif.Tampil(FindForm(), "Gagal Mencetak", ex.Message, NotifType.Error);
+            }
+            finally
+            {
+                sedangProses = false;
+                if (!IsDisposed) btnCetak.Enabled = true;
             }
         }
 
@@ -573,7 +616,8 @@ namespace SmartTrashBinApp
                     double rata = total > 0 ? hasil.Average(p => p.Kapasitas) : 0;
                     int alarm = hasil.Count(p => p.Alarm);
                     string terbanyak = total > 0
-                        ? hasil.GroupBy(p => p.StatusText).OrderByDescending(grup => grup.Count()).First().Key
+                        ? hasil.GroupBy(p => string.IsNullOrWhiteSpace(p.StatusText) ? "NORMAL" : p.StatusText)
+                               .OrderByDescending(grup => grup.Count()).First().Key
                         : "-";
                     string[] labelRingkasan = { "Total Pembacaan", "Rata-rata Kapasitas", "Jumlah Alarm", "Status Terbanyak" };
                     string[] nilaiRingkasan =
@@ -711,6 +755,7 @@ namespace SmartTrashBinApp
         // ===================================================
         private void Ekspor()
         {
+            if (sedangProses) return;
             if (hasil.Count == 0)
             {
                 Notif.Tampil(FindForm(), "Tidak Ada Data",
@@ -718,11 +763,15 @@ namespace SmartTrashBinApp
                 return;
             }
 
-            using (SaveFileDialog dlg = new SaveFileDialog())
+            sedangProses = true;
+            btnEkspor.Enabled = false;
+            try
             {
-                dlg.Filter = "File CSV (*.csv)|*.csv";
-                dlg.FileName = "Laporan_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".csv";
-                if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
+                using (SaveFileDialog dlg = new SaveFileDialog())
+                {
+                    dlg.Filter = "File CSV (*.csv)|*.csv";
+                    dlg.FileName = "Laporan_" + DateTime.Now.ToString("yyyyMMdd_HHmm") + ".csv";
+                    if (dlg.ShowDialog(FindForm()) != DialogResult.OK) return;
 
                 try
                 {
@@ -749,7 +798,8 @@ namespace SmartTrashBinApp
                     double rata = total > 0 ? hasil.Average(p => p.Kapasitas) : 0;
                     int alarm = hasil.Count(p => p.Alarm);
                     string terbanyak = total > 0
-                        ? hasil.GroupBy(p => p.StatusText).OrderByDescending(grup => grup.Count()).First().Key
+                        ? hasil.GroupBy(p => string.IsNullOrWhiteSpace(p.StatusText) ? "NORMAL" : p.StatusText)
+                               .OrderByDescending(grup => grup.Count()).First().Key
                         : "-";
 
                     sb.AppendLine("RINGKASAN STATISTIK");
@@ -766,14 +816,17 @@ namespace SmartTrashBinApp
                     // ===== DATA DETAIL =====
                     foreach (Pembacaan p in hasil)
                     {
+                        string kodeAman = (p.KodeTong ?? "-").Replace("\"", "\"\"");
+                        string lokasiAman = (p.NamaLokasi ?? "-").Replace("\"", "\"\"").Replace("\r", " ").Replace("\n", " ");
+                        string statusAman = string.IsNullOrWhiteSpace(p.StatusText) ? "NORMAL" : p.StatusText;
                         sb.AppendLine(string.Join(";", new[]
                         {
                             p.Waktu.ToString("dd/MM/yyyy HH:mm"),
-                            p.KodeTong,
-                            "\"" + p.NamaLokasi + "\"",
+                            kodeAman,
+                            "\"" + lokasiAman + "\"",
                             p.JarakCm.ToString("0.0", Indo),
                             p.Kapasitas.ToString("F1", Indo),
-                            p.StatusText,
+                            statusAman,
                             p.Alarm ? "AKTIF" : "MATI"
                         }));
                     }
@@ -786,6 +839,7 @@ namespace SmartTrashBinApp
 
                     // Simpan dengan encoding UTF-8 BOM agar Excel langsung terbaca dengan benar
                     File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
+                    UI.TampilkanToast(FindForm(), "Laporan berhasil diekspor.");
 
                     Notif.Tampil(FindForm(), "Ekspor Berhasil",
                         "Laporan disimpan di:\n" + dlg.FileName, NotifType.Sukses);
@@ -794,7 +848,22 @@ namespace SmartTrashBinApp
                 {
                     Notif.Tampil(FindForm(), "Gagal Mengekspor", ex.Message, NotifType.Error);
                 }
+                }
             }
+            finally
+            {
+                sedangProses = false;
+                if (!IsDisposed) btnEkspor.Enabled = true;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                fBoldCell.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 }

@@ -9,6 +9,26 @@ namespace SmartTrashBinApp
     public static class UI
     {
         public const string IconFont = "Segoe MDL2 Assets";
+        private const uint SpiGetClientAreaAnimation = 0x1042;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool SystemParametersInfo(uint action, uint parameter, ref bool value, uint update);
+
+        public static bool ReducedMotion
+        {
+            get
+            {
+                bool enabled = true;
+                return !SystemParametersInfo(SpiGetClientAreaAnimation, 0, ref enabled, 0) || !enabled;
+            }
+        }
+
+        public static void TampilkanToast(Control owner, string pesan)
+        {
+            Form pemilik = owner as Form ?? (owner != null ? owner.FindForm() : null);
+            if (pemilik == null || pemilik.IsDisposed || string.IsNullOrWhiteSpace(pesan)) return;
+            new ToastForm(pemilik, pesan).Tampilkan();
+        }
 
         public static GraphicsPath RoundRect(Rectangle r, int radius)
         {
@@ -84,10 +104,77 @@ namespace SmartTrashBinApp
         }
     }
 
+    internal sealed class ToastForm : Form
+    {
+        private readonly Form pemilik;
+        private readonly Timer timer;
+        private readonly bool tanpaAnimasi;
+        private int frame;
+        private Point lokasiAkhir;
+
+        public ToastForm(Form pemilik, string pesan)
+        {
+            this.pemilik = pemilik;
+            tanpaAnimasi = UI.ReducedMotion;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            BackColor = Color.FromArgb(20, 91, 59);
+            ForeColor = Color.White;
+            Size = new Size(310, 64);
+            Opacity = tanpaAnimasi ? 1 : 0;
+            Padding = new Padding(18, 8, 18, 8);
+            Controls.Add(new Label
+            {
+                Text = pesan,
+                Dock = DockStyle.Fill,
+                ForeColor = Color.White,
+                BackColor = Color.Transparent,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleLeft,
+                AutoEllipsis = true
+            });
+            timer = new Timer { Interval = tanpaAnimasi ? 2700 : 16 };
+            timer.Tick += Timer_Tick;
+            FormClosed += (s, e) => timer.Dispose();
+        }
+
+        public void Tampilkan()
+        {
+            lokasiAkhir = new Point(pemilik.Right - Width - 24, pemilik.Bottom - Height - 24);
+            Location = tanpaAnimasi ? lokasiAkhir : new Point(lokasiAkhir.X + 24, lokasiAkhir.Y);
+            Show(pemilik);
+            timer.Start();
+        }
+
+        private void Timer_Tick(object sender, EventArgs e)
+        {
+            frame += tanpaAnimasi ? 2700 : 16;
+            if (!tanpaAnimasi && frame <= 240)
+            {
+                double t = Math.Min(1, frame / 240.0);
+                double eased = 1 - Math.Pow(1 - t, 3);
+                Location = new Point(lokasiAkhir.X + 24 - (int)(24 * eased), lokasiAkhir.Y);
+                Opacity = eased;
+                return;
+            }
+            if (frame < 2900) return;
+            if (tanpaAnimasi || frame >= 3150)
+            {
+                timer.Stop();
+                Close();
+                return;
+            }
+            Opacity = Math.Max(0, 1 - (frame - 2900) / 250.0);
+        }
+    }
+
     // Panel kartu dengan sudut membulat, garis tepi, dan aksen warna di kiri.
     public class RoundedPanel : Panel
     {
         private Color fill = Color.White;
+        private bool hover;
 
         public int Radius { get; set; } = 14;
         public Color Border { get; set; } = Color.FromArgb(220, 230, 224);
@@ -104,6 +191,13 @@ namespace SmartTrashBinApp
             DoubleBuffered = true;
             ResizeRedraw = true;
             BackColor = Color.White;
+            Cursor = Cursors.Default;
+            MouseEnter += (s, e) => { hover = true; Invalidate(); };
+            MouseLeave += (s, e) =>
+            {
+                hover = ClientRectangle.Contains(PointToClient(Cursor.Position));
+                Invalidate();
+            };
         }
 
         protected override void OnPaintBackground(PaintEventArgs e)
@@ -119,7 +213,16 @@ namespace SmartTrashBinApp
             using (GraphicsPath p = UI.RoundRect(
                 new Rectangle(0, 0, Width - 1, Height - 1), Radius))
             {
-                using (SolidBrush br = new SolidBrush(fill))
+                if (fill == Color.White)
+                {
+                    using (GraphicsPath shadow = UI.RoundRect(
+                        new Rectangle(2, 3, Width - 5, Height - 5), Radius))
+                    using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(14, 20, 91, 59)))
+                        g.FillPath(shadowBrush, shadow);
+                }
+
+                using (SolidBrush br = new SolidBrush(hover && fill == Color.White
+                    ? Color.FromArgb(252, 255, 253) : fill))
                     g.FillPath(br, p);
 
                 if (Accent != Color.Empty)
@@ -130,7 +233,7 @@ namespace SmartTrashBinApp
                     g.ResetClip();
                 }
 
-                using (Pen pen = new Pen(Border, 1.5f))
+                using (Pen pen = new Pen(hover ? UI.Tint(Border, 48) : Border, hover ? 1.8f : 1.2f))
                     g.DrawPath(pen, p);
             }
 

@@ -22,6 +22,10 @@ namespace SmartTrashBinApp
         private Label lblJumlah, lblKosong, lblAksesHanya;
         private DataGridView dgv;
         private string filterStatus = "Semua";
+        private bool sedangProsesCrud = false;
+        private readonly Timer timerChip = new Timer { Interval = 16 };
+        private List<TempatSampah> cacheSemua = new List<TempatSampah>();
+        private List<Pembacaan> cacheRiwayat = new List<Pembacaan>();
 
         public PageData(string namaUser, UserRole peran)
         {
@@ -32,9 +36,10 @@ namespace SmartTrashBinApp
             BackColor = Tema.HijauMuda;
             Font = new Font("Segoe UI", 9F);
             DoubleBuffered = true;
-            AutoScroll = true;
+            AutoScroll = false;
 
             BuatKontrol();
+            timerChip.Tick += TimerChip_Tick;
             Resize += (s, e) => Susun();
             Susun();
             Muat();
@@ -89,7 +94,7 @@ namespace SmartTrashBinApp
                 ForeColor = Tema.TeksGelap
             };
             UI.SetPlaceholder(txtCari, "Cari kode atau lokasi...");
-            txtCari.TextChanged += (s, e) => Muat();
+            txtCari.TextChanged += (s, e) => Muat(false);
             txtCari.GotFocus += (s, e) => { boxCari.Border = Tema.Hijau; boxCari.Invalidate(); };
             txtCari.LostFocus += (s, e) => { boxCari.Border = Color.FromArgb(200, 210, 222); boxCari.Invalidate(); };
             boxCari.Click += (s, e) => txtCari.Focus();
@@ -155,10 +160,14 @@ namespace SmartTrashBinApp
             dgv.Columns.Add("colUbah", "TERAKHIR DIUBAH");
             dgv.Columns.Add("colAksi", "AKSI");
             TabelGaya.Terapkan(dgv);
+            dgv.RowTemplate.Height = 36;
 
             dgv.Columns["colKode"].FillWeight = 12;
             dgv.Columns["colNama"].FillWeight = 30;
             dgv.Columns["colTinggi"].FillWeight = 14;
+            dgv.Columns["colTinggi"].DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            dgv.Columns["colTinggi"].DefaultCellStyle.Font = new Font("Consolas", 9.5F);
+            dgv.Columns["colTinggi"].DefaultCellStyle.Padding = new Padding(6, 0, 14, 0);
             dgv.Columns["colStatus"].FillWeight = 17;
             dgv.Columns["colUbah"].FillWeight = 27;
             dgv.Columns["colAksi"].AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
@@ -170,7 +179,8 @@ namespace SmartTrashBinApp
             dgv.CellMouseMove += Dgv_CellMouseMove;
             dgv.CellDoubleClick += (s, e) =>
             {
-                if (e.RowIndex >= 0) Ubah(dgv.Rows[e.RowIndex].Tag as TempatSampah);
+                if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && dgv.Columns[e.ColumnIndex].Name != "colAksi")
+                    Ubah(dgv.Rows[e.RowIndex].Tag as TempatSampah);
             };
 
             lblKosong = new Label
@@ -207,7 +217,7 @@ namespace SmartTrashBinApp
             {
                 filterStatus = (string)b.Tag;
                 GayaChip();
-                Muat();
+                Muat(false);
             };
             Controls.Add(b);
             return b;
@@ -215,74 +225,144 @@ namespace SmartTrashBinApp
 
         private void GayaChip()
         {
+            Button[] chips = { chipSemua, chipAktif, chipNonaktif };
+            if (UI.ReducedMotion)
+            {
+                foreach (Button b in chips)
+                {
+                    bool aktif = (string)b.Tag == filterStatus;
+                    b.BackColor = aktif ? Tema.Hijau : Color.White;
+                    b.ForeColor = aktif ? Color.White : Tema.Hijau;
+                }
+                timerChip.Stop();
+                return;
+            }
+            timerChip.Start();
+        }
+
+        private void TimerChip_Tick(object sender, EventArgs e)
+        {
+            bool masihBerjalan = false;
             foreach (Button b in new[] { chipSemua, chipAktif, chipNonaktif })
             {
                 bool aktif = (string)b.Tag == filterStatus;
-                b.BackColor = aktif ? Tema.Hijau : Color.White;
-                b.ForeColor = aktif ? Color.White : Tema.Hijau;
+                Color targetLatar = aktif ? Tema.Hijau : Color.White;
+                Color targetTeks = aktif ? Color.White : Tema.Hijau;
+                b.BackColor = CampurWarna(b.BackColor, targetLatar, 0.24);
+                b.ForeColor = CampurWarna(b.ForeColor, targetTeks, 0.24);
+                if (b.BackColor != targetLatar || b.ForeColor != targetTeks) masihBerjalan = true;
             }
+            if (!masihBerjalan) timerChip.Stop();
+        }
+
+        private static Color CampurWarna(Color awal, Color tujuan, double langkah)
+        {
+            return Color.FromArgb(
+                Mendekat(awal.R, tujuan.R, langkah),
+                Mendekat(awal.G, tujuan.G, langkah),
+                Mendekat(awal.B, tujuan.B, langkah));
+        }
+
+        private static int Mendekat(int awal, int tujuan, double langkah)
+        {
+            int selisih = tujuan - awal;
+            if (Math.Abs(selisih) <= 1) return tujuan;
+            return awal + (int)Math.Round(selisih * langkah);
         }
 
         // ===================================================
         // LAYOUT
         // ===================================================
+        public void SesuaikanUkuranKonten()
+        {
+            Susun();
+        }
+
         private void Susun()
         {
-            if (AutoScrollPosition.Y != 0) AutoScrollPosition = Point.Empty;
-
-            const int pad = 24, oy = 20, gap = 16;
+            const int pad = 24, oy = 20, gap = 14;
+            int ox = pad;
             int w = ClientSize.Width - pad * 2;
-            int h = ClientSize.Height;
-            if (w < 400 || h < 200) return;
+            if (w < 400) return;
 
-            // Kartu statistik
-            int cw = (w - gap * 3) / 4;
-            cTotal.SetBounds(pad, oy, cw, 92);
-            cAktif.SetBounds(pad + (cw + gap), oy, cw, 92);
-            cNonaktif.SetBounds(pad + (cw + gap) * 2, oy, cw, 92);
-            cPenuh.SetBounds(pad + (cw + gap) * 3, oy, w - (cw + gap) * 3, 92);
+            SuspendLayout();
+            try
+            {
+                // Kartu statistik
+                int cw = (w - gap * 3) / 4;
+                cTotal.SetBounds(ox, oy, cw, 92);
+                cAktif.SetBounds(ox + (cw + gap), oy, cw, 92);
+                cNonaktif.SetBounds(ox + (cw + gap) * 2, oy, cw, 92);
+                cPenuh.SetBounds(ox + (cw + gap) * 3, oy, w - (cw + gap) * 3, 92);
 
-            // Toolbar
-            int ty = oy + 92 + gap;
-            boxCari.SetBounds(pad, ty, 300, 40);
-            txtCari.Width = 300 - 46 - 12;
-            txtCari.Location = new Point(44, (40 - txtCari.Height) / 2);
+                // Toolbar (1 baris jika lebar >= 1060, 2 baris jika lebih sempit agar tidak tumpang-tindih)
+                int ty = oy + 92 + gap;
+                int cariW = w < 640 ? Math.Max(180, w - 300) : 300;
+                boxCari.SetBounds(ox, ty, cariW, 40);
+                txtCari.Width = Math.Max(80, cariW - 46 - 12);
+                txtCari.Location = new Point(44, (40 - txtCari.Height) / 2);
 
-            int x = pad + 300 + 16;
-            chipSemua.Location = new Point(x, ty);
-            chipAktif.Location = new Point(chipSemua.Right + 8, ty);
-            chipNonaktif.Location = new Point(chipAktif.Right + 8, ty);
+                int x = ox + cariW + 16;
+                chipSemua.Location = new Point(x, ty);
+                chipAktif.Location = new Point(chipSemua.Right + 8, ty);
+                chipNonaktif.Location = new Point(chipAktif.Right + 8, ty);
 
-            btnTambah.SetBounds(pad + w - 160, ty, 160, 40);
-            btnRefresh.SetBounds(btnTambah.Left - 12 - 100, ty, 100, 40);
-            lblJumlah.Location = new Point(
-                btnRefresh.Left - 16 - lblJumlah.Width, ty + (40 - lblJumlah.Height) / 2);
+                int tabelY;
+                if (w >= 1060)
+                {
+                    btnTambah.SetBounds(ox + w - 160, ty, 160, 40);
+                    btnRefresh.SetBounds(btnTambah.Left - 12 - 100, ty, 100, 40);
+                    lblJumlah.Location = new Point(
+                        btnRefresh.Left - 16 - lblJumlah.Width, ty + (40 - lblJumlah.Height) / 2);
+                    tabelY = ty + 40 + gap;
+                }
+                else
+                {
+                    int ty2 = ty + 40 + gap;
+                    lblJumlah.Location = new Point(ox, ty2 + (40 - lblJumlah.Height) / 2);
+                    btnTambah.SetBounds(ox + w - 160, ty2, 160, 40);
+                    btnRefresh.SetBounds(btnTambah.Left - 12 - 100, ty2, 100, 40);
+                    tabelY = ty2 + 40 + gap;
+                }
 
-            // Tabel
-            int tabelY = ty + 40 + gap;
-            int minTabel = 220;
-            kartuTabel.SetBounds(pad, tabelY, w, Math.Max(minTabel, h - tabelY - 16));
-            dgv.SetBounds(10, 10, kartuTabel.Width - 20, kartuTabel.Height - 20);
-            lblKosong.SetBounds(0, dgv.ColumnHeadersHeight + 30, dgv.Width, 60);
+                // Tabel (tinggi tetap 360px untuk DataGridView; kartuTabel 380px)
+                const int tinggiDgv = 360;
+                int tinggiKartuTabel = tinggiDgv + 20;
+                kartuTabel.SetBounds(ox, tabelY, w, tinggiKartuTabel);
+                dgv.SetBounds(10, 10, kartuTabel.Width - 20, tinggiDgv);
+                lblKosong.SetBounds(0, dgv.ColumnHeadersHeight + 30, dgv.Width, 60);
 
-            AutoScrollMinSize = new Size(0, tabelY + minTabel + 16);
+                int parentH = Parent != null ? Parent.ClientSize.Height : 0;
+                int targetH = Math.Max(parentH, kartuTabel.Bottom + 30);
+                if (Height != targetH) Height = targetH;
+            }
+            finally
+            {
+                ResumeLayout(false);
+            }
         }
 
         // ===================================================
         // DATA
         // ===================================================
-        private void Muat()
+        private void Muat(bool dariDatabase = true)
         {
+            if (dariDatabase)
+            {
+                cacheSemua = DataStore.Tong.Where(t => !t.IsDeleted).ToList();
+                cacheRiwayat = DataStore.Riwayat;
+            }
+
             string kata = (txtCari.Text ?? "").Trim().ToLowerInvariant();
 
-            List<TempatSampah> semua = DataStore.Tong.Where(t => !t.IsDeleted).ToList();
+            List<TempatSampah> semua = cacheSemua;
             List<TempatSampah> tampil = semua.Where(t =>
                 (filterStatus == "Semua" ||
                  (filterStatus == "Aktif" && t.Aktif) ||
                  (filterStatus == "Nonaktif" && !t.Aktif)) &&
                 (kata.Length == 0 ||
-                 t.Kode.ToLowerInvariant().Contains(kata) ||
-                 t.NamaLokasi.ToLowerInvariant().Contains(kata)))
+                 (t.Kode ?? "").ToLowerInvariant().Contains(kata) ||
+                 (t.NamaLokasi ?? "").ToLowerInvariant().Contains(kata)))
                 .OrderBy(t => t.Kode).ToList();
 
             dgv.Rows.Clear();
@@ -300,12 +380,12 @@ namespace SmartTrashBinApp
             dgv.ClearSelection();
             lblKosong.Visible = tampil.Count == 0;
 
-            // Statistik
+            // Statistik (dihitung dari cache tanpa query berulang)
             int aktif = semua.Count(t => t.Aktif);
             int perluKosong = 0;
             foreach (TempatSampah t in semua.Where(t => t.Aktif))
             {
-                Pembacaan p = DataStore.Terakhir(t.Kode);
+                Pembacaan p = cacheRiwayat.FirstOrDefault(r => r.BinID == t.BinID);
                 if (p != null && p.Kapasitas >= 70) perluKosong++;
             }
 
@@ -324,6 +404,8 @@ namespace SmartTrashBinApp
         // ===================================================
         private void Tambah()
         {
+            if (sedangProsesCrud) return;
+
             string nama; int tinggi; bool aktif;
             using (FormTempatSampah f = new FormTempatSampah(null))
             {
@@ -331,6 +413,9 @@ namespace SmartTrashBinApp
                 nama = f.NamaLokasi; tinggi = f.TinggiCm; aktif = f.Aktif;
             }
 
+            sedangProsesCrud = true;
+            btnTambah.Enabled = false;
+            Cursor = Cursors.WaitCursor;
             try
             {
                 string kodeBaru = DataStore.BuatKode();
@@ -338,20 +423,37 @@ namespace SmartTrashBinApp
                 Muat();
                 Notif.Tampil(FindForm(), "Data Tersimpan", "Tempat sampah baru berhasil ditambahkan ke database.", NotifType.Sukses);
             }
+            catch (System.Data.SqlClient.SqlException ex) when (ex.Number == 2627 || ex.Number == 2601)
+            {
+                Notif.Tampil(FindForm(), "Data Duplikat",
+                    "Kode atau data tempat sampah bentrok dengan data yang sudah ada di database.", NotifType.Peringatan);
+            }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal menambah data ke database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Notif.Tampil(FindForm(), "Error Database",
+                    "Gagal menambah data ke database: " + ex.Message, NotifType.Error);
+            }
+            finally
+            {
+                sedangProsesCrud = false;
+                if (!IsDisposed)
+                {
+                    btnTambah.Enabled = true;
+                    Cursor = Cursors.Default;
+                }
             }
         }
 
         private void Ubah(TempatSampah t)
         {
-            if (t == null) return;
+            if (t == null || sedangProsesCrud) return;
 
             using (FormTempatSampah f = new FormTempatSampah(t))
             {
                 if (f.Munculkan(FindForm()) != DialogResult.OK) return;
 
+                sedangProsesCrud = true;
+                Cursor = Cursors.WaitCursor;
                 try
                 {
                     DataStore.Ubah(t.BinID, t.Kode, f.NamaLokasi, f.TinggiCm, f.Aktif ? 1 : 0, namaUser);
@@ -360,20 +462,28 @@ namespace SmartTrashBinApp
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("Gagal mengubah data di database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    Notif.Tampil(FindForm(), "Error Database",
+                        "Gagal mengubah data di database: " + ex.Message, NotifType.Error);
+                }
+                finally
+                {
+                    sedangProsesCrud = false;
+                    if (!IsDisposed) Cursor = Cursors.Default;
                 }
             }
         }
 
         private void Hapus(TempatSampah t)
         {
-            if (t == null) return;
+            if (t == null || sedangProsesCrud) return;
 
             bool ya = Notif.Konfirmasi(FindForm(), "Hapus Data",
                 "Hapus \"" + t.NamaLokasi + "\" dari daftar? Data akan dihapus dari database.",
                 "Ya, Hapus", "Batal", NotifType.Peringatan);
             if (!ya) return;
 
+            sedangProsesCrud = true;
+            Cursor = Cursors.WaitCursor;
             try
             {
                 DataStore.Hapus(t.BinID, namaUser);
@@ -382,7 +492,13 @@ namespace SmartTrashBinApp
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Gagal menghapus data dari database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Notif.Tampil(FindForm(), "Error Database",
+                    "Gagal menghapus data dari database: " + ex.Message, NotifType.Error);
+            }
+            finally
+            {
+                sedangProsesCrud = false;
+                if (!IsDisposed) Cursor = Cursors.Default;
             }
         }
 
@@ -391,12 +507,12 @@ namespace SmartTrashBinApp
         // ===================================================
         private static Rectangle AreaEdit(Rectangle sel)
         {
-            return new Rectangle(sel.X + 12, sel.Y + sel.Height / 2 - 15, 30, 30);
+            return new Rectangle(sel.X + 14, sel.Y + (sel.Height - 28) / 2, 28, 28);
         }
 
         private static Rectangle AreaHapus(Rectangle sel)
         {
-            return new Rectangle(sel.X + 50, sel.Y + sel.Height / 2 - 15, 30, 30);
+            return new Rectangle(sel.X + 50, sel.Y + (sel.Height - 28) / 2, 28, 28);
         }
 
         private void Dgv_CellPainting(object sender, DataGridViewCellPaintingEventArgs e)
@@ -427,8 +543,8 @@ namespace SmartTrashBinApp
 
         private void GambarTombolIkon(Graphics g, Rectangle r, string glyph, Color warna)
         {
-            using (GraphicsPath p = UI.RoundRect(r, 8))
-            using (SolidBrush bg = new SolidBrush(UI.Tint(warna, 90)))
+            using (GraphicsPath p = UI.RoundRect(r, 7))
+            using (SolidBrush bg = new SolidBrush(UI.Tint(warna, 88)))
                 g.FillPath(bg, p);
 
             using (Font f = new Font(UI.IconFont, 11F))
@@ -467,6 +583,16 @@ namespace SmartTrashBinApp
             if (aksi == 1) Ubah(t);
             else if (aksi == 2) Hapus(t);
         }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                timerChip.Stop();
+                timerChip.Dispose();
+            }
+            base.Dispose(disposing);
+        }
     }
 
     // Popup tambah / ubah data
@@ -480,7 +606,9 @@ namespace SmartTrashBinApp
         private TextBox txtKode, txtNama, txtTinggi;
         private CheckBox chkAktif;
         private Label lblError;
+        private Button btnSimpan;
         private Timer fade;
+        private bool sedangSimpan = false;
 
         private readonly Color borderInput = Color.FromArgb(200, 210, 222);
 
@@ -560,7 +688,7 @@ namespace SmartTrashBinApp
             };
             pnlMain.Controls.Add(lblError);
 
-            Button btnSimpan = BuatTombol("Simpan", true, 160);
+            btnSimpan = BuatTombol("Simpan", true, 160);
             btnSimpan.Location = new Point(240, 388);
             btnSimpan.Click += (s, e) => Simpan();
             pnlMain.Controls.Add(btnSimpan);
@@ -636,34 +764,38 @@ namespace SmartTrashBinApp
             return b;
         }
 
+        private void TampilErrorValidasi(string pesan, Control fokus)
+        {
+            lblError.Text = "⚠  " + pesan;
+            Notif.Tampil(this, "Validasi Input", pesan, NotifType.Peringatan);
+            if (fokus != null) fokus.Focus();
+        }
+
         private void Simpan()
         {
+            if (sedangSimpan) return;
             lblError.Text = "";
 
             // Validasi Nama Lokasi
             string nama = txtNama.Text.Trim();
             if (string.IsNullOrWhiteSpace(nama))
             {
-                lblError.Text = "⚠  Nama lokasi tidak boleh kosong.";
-                txtNama.Focus();
+                TampilErrorValidasi("Nama lokasi tidak boleh kosong.", txtNama);
                 return;
             }
             if (nama.Length < 3)
             {
-                lblError.Text = "⚠  Nama lokasi minimal 3 karakter.";
-                txtNama.Focus();
+                TampilErrorValidasi("Nama lokasi minimal 3 karakter.", txtNama);
                 return;
             }
             if (nama.Length > 100)
             {
-                lblError.Text = "⚠  Nama lokasi maksimal 100 karakter.";
-                txtNama.Focus();
+                TampilErrorValidasi("Nama lokasi maksimal 100 karakter.", txtNama);
                 return;
             }
             if (DataStore.NamaTerpakai(nama, awal != null ? awal.Kode : null))
             {
-                lblError.Text = "⚠  Nama lokasi \"" + nama + "\" sudah digunakan.";
-                txtNama.Focus();
+                TampilErrorValidasi("Nama lokasi \"" + nama + "\" sudah digunakan.", txtNama);
                 return;
             }
 
@@ -671,38 +803,44 @@ namespace SmartTrashBinApp
             string tinggiTeks = txtTinggi.Text.Trim();
             if (string.IsNullOrWhiteSpace(tinggiTeks))
             {
-                lblError.Text = "⚠  Tinggi tong tidak boleh kosong.";
-                txtTinggi.Focus();
+                TampilErrorValidasi("Tinggi tong tidak boleh kosong.", txtTinggi);
                 return;
             }
 
             int tinggi;
             if (!int.TryParse(tinggiTeks, out tinggi))
             {
-                lblError.Text = "⚠  Tinggi tong harus berupa angka (tanpa koma atau huruf).";
-                txtTinggi.Focus();
+                TampilErrorValidasi("Tinggi tong harus berupa angka (tanpa koma atau huruf).", txtTinggi);
                 return;
             }
 
             if (tinggi <= 0)
             {
-                lblError.Text = "⚠  Tinggi tong harus positif (> 0 cm).";
-                txtTinggi.Focus();
+                TampilErrorValidasi("Tinggi tong harus positif (> 0 cm).", txtTinggi);
                 return;
             }
 
             if (tinggi < 10 || tinggi > 500)
             {
-                lblError.Text = "⚠  Tinggi tong harus antara 10 – 500 cm.";
-                txtTinggi.Focus();
+                TampilErrorValidasi("Tinggi tong harus antara 10 – 500 cm.", txtTinggi);
                 return;
             }
 
-            NamaLokasi = nama;
-            TinggiCm = tinggi;
-            Aktif = chkAktif.Checked;
-            DialogResult = DialogResult.OK;
-            Close();
+            sedangSimpan = true;
+            btnSimpan.Enabled = false;
+            try
+            {
+                NamaLokasi = nama;
+                TinggiCm = tinggi;
+                Aktif = chkAktif.Checked;
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            finally
+            {
+                sedangSimpan = false;
+                if (!IsDisposed) btnSimpan.Enabled = true;
+            }
         }
 
         public DialogResult Munculkan(IWin32Window pemilik)
@@ -732,6 +870,17 @@ namespace SmartTrashBinApp
                 if (Opacity >= 1) { Opacity = 1; fade.Stop(); }
             };
             fade.Start();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && fade != null)
+            {
+                fade.Stop();
+                fade.Dispose();
+                fade = null;
+            }
+            base.Dispose(disposing);
         }
 
         protected override void OnPaint(PaintEventArgs e)
