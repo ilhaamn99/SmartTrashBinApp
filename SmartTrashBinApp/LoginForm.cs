@@ -23,6 +23,7 @@ namespace SmartTrashBinApp
 
         private int failedAttempts = 0;
         private const int maxAttempts = 3;
+        private bool sedangLogin = false;
 
         private readonly Color hijauTua = Color.FromArgb(13, 79, 49);
         private readonly Color hijau = Color.FromArgb(13, 130, 76);
@@ -59,6 +60,7 @@ namespace SmartTrashBinApp
             ClientSize = new Size(1050, 650);
 
             Controls.Clear(); // buang layout lama, kontrol lama dipakai ulang
+            if (pnlHeader != null && !pnlHeader.IsDisposed) pnlHeader.Dispose();
 
             // ---------- PANEL KIRI ----------
             pnlBrand = new BufferedPanel
@@ -94,8 +96,13 @@ namespace SmartTrashBinApp
             AddBrandLabel(
                 "Sistem monitoring tempat sampah\nberbasis Internet of Things (IoT)\n" +
                 "untuk lingkungan yang lebih bersih\ndan sehat.",
-                "Segoe UI", 11F, FontStyle.Regular,
-                Color.WhiteSmoke, new Rectangle(20, 275, 350, 100));
+                "Segoe UI", 10.5F, FontStyle.Regular,
+                Color.WhiteSmoke, new Rectangle(20, 266, 350, 88));
+
+            AddBrandLabel(
+                "\"Buang Sampah pada Tempatnya,\nBiar Sistem yang Pantau Sisanya.\"",
+                "Segoe UI", 9.5F, FontStyle.Italic,
+                Color.FromArgb(190, 240, 210), new Rectangle(20, 358, 350, 42));
 
             AddBrandLabel("SMART  •  GREEN  •  CONNECTED", "Segoe UI", 9F, FontStyle.Bold,
                 hijau, new Rectangle(0, 610, 390, 30));
@@ -111,14 +118,14 @@ namespace SmartTrashBinApp
             Controls.Add(pnlLogin);
             pnlLogin.BringToFront();
 
-            const int x = 58;
+            const int x = 85;
 
             AddLabel(pnlLogin, "Selamat Datang!", "Segoe UI", 26F, FontStyle.Bold,
-                hijauTua, new Rectangle(x, 45, 540, 55));
+                hijauTua, new Rectangle(x, 45, 490, 55));
             AddLabel(pnlLogin,
                 "Silakan login untuk masuk ke dashboard\nSmart Trash Bin Monitoring.",
                 "Segoe UI", 11F, FontStyle.Regular,
-                Color.DimGray, new Rectangle(x + 2, 105, 540, 55));
+                Color.DimGray, new Rectangle(x, 105, 490, 55));
 
             // --- Username ---
             AddLabel(pnlLogin, "\uE77B", IconFont, 14F, FontStyle.Regular,
@@ -127,7 +134,7 @@ namespace SmartTrashBinApp
                 new Rectangle(x + 30, 183, 300, 28));
             pnlLogin.Controls.Add(label1);
 
-            BuatInput(txtUsername, "\uE77B", "Masukkan username", 218, false);
+            BuatInput(txtUsername, "\uE77B", "Masukkan username", x, 218, false);
 
             // --- Password ---
             AddLabel(pnlLogin, "\uE72E", IconFont, 14F, FontStyle.Regular,
@@ -136,7 +143,7 @@ namespace SmartTrashBinApp
                 new Rectangle(x + 30, 283, 300, 28));
             pnlLogin.Controls.Add(label2);
 
-            BuatInput(txtPassword, "\uE72E", "Masukkan password", 318, true);
+            BuatInput(txtPassword, "\uE72E", "Masukkan password", x, 318, true);
 
             // --- Checkbox ---
             chkShowPass.Text = "Tampilkan Password";
@@ -201,7 +208,7 @@ namespace SmartTrashBinApp
                 hijau, new Rectangle(x, 555, 32, 36));
             AddLabel(pnlLogin, "Smart Trash Bin Monitoring System\nVersion 1.0",
                 "Segoe UI", 9.5F, FontStyle.Regular,
-                Color.DimGray, new Rectangle(x + 42, 553, 440, 42));
+                Color.DimGray, new Rectangle(x + 42, 553, 448, 42));
 
             AcceptButton = btnLogin;
             CancelButton = btnCancel;
@@ -249,11 +256,11 @@ namespace SmartTrashBinApp
         }
 
         // Kotak input membulat: [ikon | garis | textbox (+ mata)]
-        private void BuatInput(TextBox tb, string icon, string placeholder, int y, bool isPassword)
+        private void BuatInput(TextBox tb, string icon, string placeholder, int x, int y, bool isPassword)
         {
             BufferedPanel box = new BufferedPanel
             {
-                Bounds = new Rectangle(58, y, 490, 52),
+                Bounds = new Rectangle(x, y, 490, 52),
                 BackColor = Color.White,
                 Cursor = Cursors.IBeam
             };
@@ -287,6 +294,7 @@ namespace SmartTrashBinApp
             tb.ForeColor = teksGelap;
             tb.Width = isPassword ? 490 - 58 - 14 - 50 : 490 - 58 - 24;
             tb.Location = new Point(72, (52 - tb.Height) / 2);
+            tb.MaxLength = isPassword ? 100 : 50;
             SetPlaceholder(tb, placeholder);
             tb.GotFocus += (s, e) => box.Invalidate();
             tb.LostFocus += (s, e) => box.Invalidate();
@@ -386,7 +394,8 @@ namespace SmartTrashBinApp
                 float cx = 195, cy = 436;
                 foreach (float r in new float[] { 10, 20, 30 })
                     g.DrawArc(wp, cx - r, cy - r, r * 2, r * 2, 225, 90);
-                g.FillEllipse(new SolidBrush(hijauTerang), cx - 3, cy - 3, 7, 7);
+                using (SolidBrush dotBrush = new SolidBrush(hijauTerang))
+                    g.FillEllipse(dotBrush, cx - 3, cy - 3, 7, 7);
             }
 
             // Badan tong
@@ -415,12 +424,12 @@ namespace SmartTrashBinApp
 
             // Simbol daur ulang di tong
             using (Font f = new Font("Segoe UI Symbol", 40F))
+            using (StringFormat sf = new StringFormat
             {
-                StringFormat sf = new StringFormat
-                {
-                    Alignment = StringAlignment.Center,
-                    LineAlignment = StringAlignment.Center
-                };
+                Alignment = StringAlignment.Center,
+                LineAlignment = StringAlignment.Center
+            })
+            {
                 g.DrawString("♻", f, Brushes.White, new RectangleF(145, 505, 100, 70), sf);
             }
         }
@@ -430,6 +439,7 @@ namespace SmartTrashBinApp
             float mx = (b.X + t.X) / 2, my = (b.Y + t.Y) / 2;
             float dx = t.X - b.X, dy = t.Y - b.Y;
             float len = (float)Math.Sqrt(dx * dx + dy * dy);
+            if (len < 0.001f) return;
             float nx = -dy / len * width, ny = dx / len * width;
 
             using (GraphicsPath p = new GraphicsPath())
@@ -474,46 +484,75 @@ namespace SmartTrashBinApp
 
         private void ProsesLogin()
         {
+            if (sedangLogin) return;
+
             string username = txtUsername.Text.Trim();
             string password = txtPassword.Text;
 
             if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
             {
                 TampilPesan("Username dan password wajib diisi!");
+                if (string.IsNullOrWhiteSpace(username)) txtUsername.Focus();
+                else txtPassword.Focus();
                 return;
             }
 
-            UserRole peran;
-            bool loginValid = Auth.Login(username, password, out peran);
-
-            if (loginValid)
+            sedangLogin = true;
+            btnLogin.Enabled = false;
+            Cursor = Cursors.WaitCursor;
+            try
             {
-                Username = username;
-                Peran = peran;
-                Notif.Tampil(this, "Login Berhasil",
-                    $"Selamat datang, {username}!\nAnda masuk sebagai {Auth.NamaPeran(peran)}.",
-                    NotifType.Sukses);
-                DialogResult = DialogResult.OK;
-                Close();
-                return;
+                UserRole peran;
+                string errorDatabase;
+                bool loginValid = Auth.Login(username, password, out peran, out errorDatabase);
+
+                if (!string.IsNullOrEmpty(errorDatabase))
+                {
+                    TampilPesan("Koneksi database bermasalah. Periksa SQL Server Anda.");
+                    Notif.Tampil(this, "Error Database",
+                        "Terjadi kesalahan koneksi database:\n" + errorDatabase,
+                        NotifType.Error);
+                    return;
+                }
+
+                if (loginValid)
+                {
+                    Username = username;
+                    Peran = peran;
+                    Notif.Tampil(this, "Login Berhasil",
+                        $"Selamat datang, {username}!\nAnda masuk sebagai {Auth.NamaPeran(peran)}.",
+                        NotifType.Sukses);
+                    DialogResult = DialogResult.OK;
+                    Close();
+                    return;
+                }
+
+                failedAttempts++;
+                int sisa = maxAttempts - failedAttempts;
+
+                if (failedAttempts >= maxAttempts)
+                {
+                    Notif.Tampil(this, "Akses Ditolak",
+                        "Anda sudah 3 kali salah memasukkan password. Aplikasi akan ditutup.",
+                        NotifType.Error);
+                    DialogResult = DialogResult.Abort;
+                    Close();
+                }
+                else
+                {
+                    TampilPesan($"Username atau password salah! Sisa percobaan: {sisa}");
+                    txtPassword.Clear();
+                    txtPassword.Focus();
+                }
             }
-
-            failedAttempts++;
-            int sisa = maxAttempts - failedAttempts;
-
-            if (failedAttempts >= maxAttempts)
+            finally
             {
-                Notif.Tampil(this, "Akses Ditolak",
-                    "Anda sudah 3 kali salah memasukkan password. Aplikasi akan ditutup.",
-                    NotifType.Error);
-                DialogResult = DialogResult.Abort;
-                Close();
-            }
-            else
-            {
-                TampilPesan($"Username atau password salah! Sisa percobaan: {sisa}");
-                txtPassword.Clear();
-                txtPassword.Focus();
+                sedangLogin = false;
+                if (!IsDisposed)
+                {
+                    btnLogin.Enabled = true;
+                    Cursor = Cursors.Default;
+                }
             }
         }
 

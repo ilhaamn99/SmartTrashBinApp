@@ -192,7 +192,7 @@ namespace SmartTrashBinApp
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             g.Clear(Parent != null ? Parent.BackColor : SystemColors.Control);
 
-            int sisi = Math.Min(Height - 8, Width / 2);
+            int sisi = Math.Min(Height - 10, (int)(Width * 0.44));
             if (sisi < 60) sisi = Math.Max(40, Math.Min(Width, Height) - 8);
             Rectangle ring = new Rectangle(4, (Height - sisi) / 2, sisi, sisi);
             int tebal = Math.Max(14, (int)(sisi * 0.17f));
@@ -238,8 +238,8 @@ namespace SmartTrashBinApp
             }
 
             // Legenda
-            int xLegenda = ring.Right + 18;
-            if (Width - xLegenda > 130)
+            int xLegenda = ring.Right + 14;
+            if (Width - xLegenda > 155)
             {
                 int tinggiBaris = 26;
                 int y0 = (Height - Data.Count * tinggiBaris) / 2;

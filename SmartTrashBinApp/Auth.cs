@@ -53,10 +53,27 @@ namespace SmartTrashBinApp
         // METODE LOGIN YANG DIHUBUNGKAN KE STORED PROCEDURE SQL SERVER
         public static bool Login(string username, string password, out UserRole peran)
         {
+            string errorDatabase;
+            bool ok = Login(username, password, out peran, out errorDatabase);
+            if (!string.IsNullOrEmpty(errorDatabase))
+            {
+                MessageBox.Show("Terjadi kesalahan koneksi database: " + errorDatabase,
+                    "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            return ok;
+        }
+
+        public static bool Login(string username, string password, out UserRole peran, out string errorDatabase)
+        {
             peran = UserRole.Operator; // default
+            errorDatabase = null;
 
             if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
                 return false;
+
+            string userTrim = username.Trim();
+            if (userTrim.Length > 50)
+                userTrim = userTrim.Substring(0, 50);
 
             try
             {
@@ -66,20 +83,24 @@ namespace SmartTrashBinApp
                     using (SqlCommand cmd = new SqlCommand("sp_LoginUser", conn))
                     {
                         cmd.CommandType = CommandType.StoredProcedure;
-                        cmd.Parameters.AddWithValue("@Username", username.Trim());
-                        cmd.Parameters.AddWithValue("@Password", password);
+                        cmd.Parameters.Add("@Username", SqlDbType.VarChar, 50).Value = userTrim;
+                        cmd.Parameters.Add("@Password", SqlDbType.VarChar, 100).Value = password;
 
                         using (SqlDataReader reader = cmd.ExecuteReader())
                         {
                             if (reader.Read())
                             {
-                                string roleStr = reader["Role"].ToString();
-                                peran = roleStr.Equals("Admin", StringComparison.OrdinalIgnoreCase) ? UserRole.Admin : UserRole.Operator;
+                                string roleStr = reader["Role"] != DBNull.Value
+                                    ? (Convert.ToString(reader["Role"]) ?? "")
+                                    : "";
+                                peran = roleStr.Equals("Admin", StringComparison.OrdinalIgnoreCase)
+                                    ? UserRole.Admin
+                                    : UserRole.Operator;
 
                                 reader.Close(); // Tutup reader sebelum menjalankan command lain pada koneksi yang sama
 
                                 // CATAT LOGIN BERHASIL KE DATABASE
-                                CatatRiwayatLogin(conn, username.Trim(), peran.ToString(), "BERHASIL");
+                                CatatRiwayatLogin(conn, userTrim, peran.ToString(), "BERHASIL");
 
                                 return true;
                             }
@@ -87,12 +108,12 @@ namespace SmartTrashBinApp
                     }
 
                     // Jika gagal ditemukan (salah password/username), catat juga sebagai gagal (opsional)
-                    CatatRiwayatLogin(conn, username.Trim(), "Unknown", "GAGAL");
+                    CatatRiwayatLogin(conn, userTrim, "Unknown", "GAGAL");
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Terjadi kesalahan koneksi database: " + ex.Message, "Error Database", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                errorDatabase = ex.Message;
             }
 
             return false;

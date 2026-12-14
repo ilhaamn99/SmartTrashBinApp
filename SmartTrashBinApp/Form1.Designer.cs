@@ -13,9 +13,11 @@
         /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
         protected override void Dispose(bool disposing)
         {
-            if (disposing && (components != null))
+            if (disposing)
             {
-                components.Dispose();
+                BersihkanResource();
+                if (components != null)
+                    components.Dispose();
             }
             base.Dispose(disposing);
         }
@@ -90,7 +92,6 @@
             this.pnlCapacity.Name = "pnlCapacity";
             this.pnlCapacity.Size = new System.Drawing.Size(420, 160);
             this.pnlCapacity.TabIndex = 1;
-            this.pnlCapacity.Paint += new System.Windows.Forms.PaintEventHandler(this.pnlCapacity_Paint);
             // 
             // lblCapacityValue
             // 

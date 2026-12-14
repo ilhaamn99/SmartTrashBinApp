@@ -58,18 +58,34 @@ namespace SmartTrashBinApp
                             {
                                 while (reader.Read())
                                 {
+                                    DateTime terakhirDiubah = reader["TerakhirDiubah"] != DBNull.Value
+                                        ? Convert.ToDateTime(reader["TerakhirDiubah"])
+                                        : DateTime.Now;
+                                    string diubahOleh = reader["DiubahOleh"] != DBNull.Value
+                                        ? Convert.ToString(reader["DiubahOleh"])
+                                        : "admin";
+                                    string createdBy = reader["CreatedBy"] != DBNull.Value
+                                        ? Convert.ToString(reader["CreatedBy"])
+                                        : diubahOleh;
+                                    DateTime createdDate = reader["CreatedDate"] != DBNull.Value
+                                        ? Convert.ToDateTime(reader["CreatedDate"])
+                                        : terakhirDiubah;
+                                    string statusBin = reader["StatusBin"] != DBNull.Value
+                                        ? Convert.ToString(reader["StatusBin"])
+                                        : "";
+
                                     list.Add(new TempatSampah
                                     {
                                         BinID = reader["BinID"] != DBNull.Value ? Convert.ToInt32(reader["BinID"]) : 0,
-                                        Kode = reader["KodeBin"] != DBNull.Value ? reader["KodeBin"].ToString() : "",
-                                        NamaLokasi = reader["NamaLokasi"] != DBNull.Value ? reader["NamaLokasi"].ToString() : "",
+                                        Kode = reader["KodeBin"] != DBNull.Value ? Convert.ToString(reader["KodeBin"]) : "",
+                                        NamaLokasi = reader["NamaLokasi"] != DBNull.Value ? Convert.ToString(reader["NamaLokasi"]) : "",
                                         TinggiCm = reader["TinggiTong"] != DBNull.Value ? Convert.ToInt32(reader["TinggiTong"]) : 40,
-                                        Status = (reader["StatusBin"] != DBNull.Value && reader["StatusBin"].ToString() == "Aktif") ? 1 : 0,
+                                        Status = string.Equals(statusBin, "Aktif", StringComparison.OrdinalIgnoreCase) ? 1 : 0,
                                         IsDeleted = false,
-                                        CreatedBy = reader["DiubahOleh"] != DBNull.Value ? reader["DiubahOleh"].ToString() : "admin",
-                                        CreatedDate = reader["TerakhirDiubah"] != DBNull.Value ? Convert.ToDateTime(reader["TerakhirDiubah"]) : DateTime.Now,
-                                        LastUpdatedBy = reader["DiubahOleh"] != DBNull.Value ? reader["DiubahOleh"].ToString() : "admin",
-                                        LastUpdatedDate = reader["TerakhirDiubah"] != DBNull.Value ? Convert.ToDateTime(reader["TerakhirDiubah"]) : DateTime.Now
+                                        CreatedBy = createdBy ?? "admin",
+                                        CreatedDate = createdDate,
+                                        LastUpdatedBy = diubahOleh ?? "admin",
+                                        LastUpdatedDate = terakhirDiubah
                                     });
                                 }
                             }
@@ -119,15 +135,17 @@ namespace SmartTrashBinApp
         private static Pembacaan MapPembacaan(SqlDataReader reader)
         {
             Pembacaan p = new Pembacaan();
-            p.LogID = Convert.ToInt32(reader["LogID"]);
+            p.LogID = reader["LogID"] != DBNull.Value ? Convert.ToInt32(reader["LogID"]) : 0;
             p.BinID = reader["BinID"] != DBNull.Value ? Convert.ToInt32(reader["BinID"]) : 0;
-            p.KodeTong = reader["KodeBin"] != DBNull.Value ? reader["KodeBin"].ToString() : "-";
-            p.NamaLokasi = reader["NamaLokasi"] != DBNull.Value ? reader["NamaLokasi"].ToString() : "-";
-            p.Waktu = Convert.ToDateTime(reader["Waktu"]);
-            p.JarakCm = ParseAngka(Convert.ToString(reader["JarakSensor"]));
-            p.Kapasitas = ParseAngka(Convert.ToString(reader["Kapasitas"]));
-            p.StatusText = Convert.ToString(reader["Status"]);
-            string alarmTeks = Convert.ToString(reader["Alarm"]).Trim().ToUpperInvariant();
+            p.KodeTong = reader["KodeBin"] != DBNull.Value ? Convert.ToString(reader["KodeBin"]) : "-";
+            p.NamaLokasi = reader["NamaLokasi"] != DBNull.Value ? Convert.ToString(reader["NamaLokasi"]) : "-";
+            p.Waktu = reader["Waktu"] != DBNull.Value ? Convert.ToDateTime(reader["Waktu"]) : DateTime.Now;
+            p.JarakCm = reader["JarakSensor"] != DBNull.Value ? ParseAngka(Convert.ToString(reader["JarakSensor"])) : 0;
+            p.Kapasitas = reader["Kapasitas"] != DBNull.Value ? ParseAngka(Convert.ToString(reader["Kapasitas"])) : 0;
+            string status = reader["Status"] != DBNull.Value ? Convert.ToString(reader["Status"]) : "";
+            p.StatusText = string.IsNullOrWhiteSpace(status) ? "NORMAL" : status.Trim();
+            string alarmRaw = reader["Alarm"] != DBNull.Value ? (Convert.ToString(reader["Alarm"]) ?? "") : "";
+            string alarmTeks = alarmRaw.Trim().ToUpperInvariant();
             p.Alarm = alarmTeks == "AKTIF" || alarmTeks == "YA" || alarmTeks == "TRUE" || alarmTeks == "ON" || alarmTeks == "1";
             return p;
         }
@@ -189,8 +207,9 @@ namespace SmartTrashBinApp
             int maks = 0;
             foreach (TempatSampah t in Tong)
             {
+                string kode = t.Kode ?? "";
                 int angka;
-                if (t.Kode.StartsWith("TS-") && int.TryParse(t.Kode.Substring(3), out angka) && angka > maks)
+                if (kode.StartsWith("TS-", StringComparison.OrdinalIgnoreCase) && int.TryParse(kode.Substring(3), out angka) && angka > maks)
                     maks = angka;
             }
             return "TS-" + (maks + 1).ToString("000");
@@ -298,14 +317,14 @@ namespace SmartTrashBinApp
                 using (SqlCommand cmd = new SqlCommand("sp_InsertMonitoring", conn))
                 {
                     cmd.CommandType = CommandType.StoredProcedure;
-                    cmd.Parameters.Add("@CompanyCode", SqlDbType.VarChar, 20).Value = companyCode;
-                    cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = binId;
+                    cmd.Parameters.Add("@CompanyCode", SqlDbType.VarChar, 20).Value = string.IsNullOrWhiteSpace(companyCode) ? CompanyCode : companyCode;
+                    cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = binId > 0 ? (object)binId : DBNull.Value;
                     cmd.Parameters.Add("@Waktu", SqlDbType.DateTime).Value = waktu;
                     cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = jarakCm.ToString("0.0", CultureInfo.InvariantCulture) + " cm";
                     cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
-                    cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = status;
+                    cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = string.IsNullOrWhiteSpace(status) ? "NORMAL" : status;
                     cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = alarm ? "AKTIF" : "MATI";
-                    cmd.Parameters.Add("@CreatedBy", SqlDbType.VarChar, 100).Value = createdBy;
+                    cmd.Parameters.Add("@CreatedBy", SqlDbType.VarChar, 100).Value = string.IsNullOrWhiteSpace(createdBy) ? "Admin" : createdBy;
                     cmd.ExecuteNonQuery();
                 }
             }
@@ -328,7 +347,7 @@ namespace SmartTrashBinApp
                     {
                         if (ex.Number != 2812) throw;
                         using (SqlCommand fallback = new SqlCommand(
-                            "UPDATE dbo.MonitoringHistory SET Waktu = @Waktu, JarakSensor = @JarakSensor, Kapasitas = @Kapasitas, Status = @Status, Alarm = @Alarm, BinID = @BinID WHERE LogID = @LogID", conn))
+                            "UPDATE dbo.MonitoringHistory SET Waktu = @Waktu, JarakSensor = @JarakSensor, Kapasitas = @Kapasitas, Status = @Status, Alarm = @Alarm, BinID = @BinID, LastUpdatedBy = @LastUpdatedBy, LastUpdatedDate = GETDATE() WHERE LogID = @LogID AND IsDeleted = 0", conn))
                         {
                             TambahkanParameterUpdateRiwayat(fallback, pembacaan);
                             fallback.ExecuteNonQuery();
@@ -378,10 +397,12 @@ namespace SmartTrashBinApp
 
         private static void HapusRiwayat(SqlConnection conn, SqlTransaction transaction, int logId)
         {
+            string aktor = string.IsNullOrWhiteSpace(Program.NamaUserLogin) ? "Admin" : Program.NamaUserLogin;
             using (SqlCommand cmd = new SqlCommand("sp_DeleteMonitoring", conn, transaction))
             {
                 cmd.CommandType = CommandType.StoredProcedure;
                 cmd.Parameters.Add("@LogID", SqlDbType.Int).Value = logId;
+                cmd.Parameters.Add("@LastUpdatedBy", SqlDbType.VarChar, 100).Value = aktor;
                 try
                 {
                     cmd.ExecuteNonQuery();
@@ -390,9 +411,10 @@ namespace SmartTrashBinApp
                 {
                     if (ex.Number != 2812) throw;
                     using (SqlCommand fallback = new SqlCommand(
-                        "UPDATE dbo.MonitoringHistory SET IsDeleted = 1, LastUpdatedDate = GETDATE() WHERE LogID = @LogID", conn, transaction))
+                        "UPDATE dbo.MonitoringHistory SET IsDeleted = 1, LastUpdatedBy = @LastUpdatedBy, LastUpdatedDate = GETDATE() WHERE LogID = @LogID", conn, transaction))
                     {
                         fallback.Parameters.Add("@LogID", SqlDbType.Int).Value = logId;
+                        fallback.Parameters.Add("@LastUpdatedBy", SqlDbType.VarChar, 100).Value = aktor;
                         fallback.ExecuteNonQuery();
                     }
                 }
@@ -401,12 +423,14 @@ namespace SmartTrashBinApp
 
         private static void TambahkanParameterUpdateRiwayat(SqlCommand cmd, Pembacaan pembacaan)
         {
+            string aktor = string.IsNullOrWhiteSpace(Program.NamaUserLogin) ? "Admin" : Program.NamaUserLogin;
             cmd.Parameters.Add("@LogID", SqlDbType.Int).Value = pembacaan.LogID;
             cmd.Parameters.Add("@Waktu", SqlDbType.DateTime).Value = pembacaan.Waktu;
             cmd.Parameters.Add("@JarakSensor", SqlDbType.VarChar, 20).Value = pembacaan.JarakCm.ToString("0.0", CultureInfo.InvariantCulture) + " cm";
             cmd.Parameters.Add("@Kapasitas", SqlDbType.VarChar, 20).Value = pembacaan.Kapasitas.ToString("F1", CultureInfo.InvariantCulture) + "%";
-            cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = pembacaan.StatusText;
+            cmd.Parameters.Add("@Status", SqlDbType.VarChar, 30).Value = string.IsNullOrWhiteSpace(pembacaan.StatusText) ? "NORMAL" : pembacaan.StatusText;
             cmd.Parameters.Add("@Alarm", SqlDbType.VarChar, 20).Value = pembacaan.Alarm ? "AKTIF" : "MATI";
+            cmd.Parameters.Add("@LastUpdatedBy", SqlDbType.VarChar, 100).Value = aktor;
             cmd.Parameters.Add("@BinID", SqlDbType.Int).Value = pembacaan.BinID > 0 ? (object)pembacaan.BinID : DBNull.Value;
         }
     }

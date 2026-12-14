@@ -35,6 +35,7 @@ namespace SmartTrashBinApp
 
         // Dashboard dipakai ulang, bukan dibuat setiap kali klik menu.
         private Form1 dashboard;
+        private MouseWheelMessageFilter wheelFilter;
 
         public FormMain() : this("Pengguna", UserRole.Operator) { }
 
@@ -46,6 +47,7 @@ namespace SmartTrashBinApp
             this.peran = peran;
 
             if (string.IsNullOrWhiteSpace(namaUser)) namaUser = "Pengguna";
+            else namaUser = namaUser.Trim();
             this.namaUser = char.ToUpper(namaUser[0]) + namaUser.Substring(1);
 
             BuatTampilan();
@@ -83,11 +85,17 @@ namespace SmartTrashBinApp
             {
                 Dock = DockStyle.Fill,
                 BackColor = hijauMuda,
-                Padding = new Padding(24, 20, 24, 16)
+                AutoScroll = true,
+                AutoScrollMargin = new Size(0, 24),
+                Padding = Padding.Empty
             };
             areaKanan.Controls.Add(contentPanel);
             contentPanel.BringToFront(); // Fill harus paling depan agar di-dock terakhir
-            contentPanel.Resize += (s, e) => AturDashboard();
+            contentPanel.Resize += (s, e) => SesuaikanHalamanAktif();
+            contentPanel.Click += (s, e) => contentPanel.Focus();
+
+            wheelFilter = new MouseWheelMessageFilter(this, contentPanel);
+            Application.AddMessageFilter(wheelFilter);
 
             // Isi header
             btnHamburger = new Button
@@ -301,11 +309,15 @@ namespace SmartTrashBinApp
             lblRole.Location = new Point(xNama + lebarNama - lblRole.Width, 36);
 
             lblJam.Location = new Point(xNama - 28 - lblJam.Width, 26);
+            lblJam.Visible = lblJam.Left > lblJudul.Right + 16;
         }
 
         private void PerbaruiJam()
         {
-            lblJam.Text = DateTime.Now.ToString("dddd, dd MMMM yyyy  •  HH:mm:ss", budaya);
+            string format = (header != null && header.Width < 860)
+                ? "dd/MM/yyyy  •  HH:mm:ss"
+                : "dddd, dd MMMM yyyy  •  HH:mm:ss";
+            lblJam.Text = DateTime.Now.ToString(format, budaya);
             if (header != null) PosisiHeader();
         }
 
@@ -338,24 +350,35 @@ namespace SmartTrashBinApp
             BersihkanKonten();
             lblJudul.Text = "Beranda";
             SetAktif(btnBeranda);
+            contentPanel.Padding = Padding.Empty;
+            contentPanel.AutoScrollPosition = Point.Empty;
 
-            // Susunan tetap tanpa scroll: kartu menu -> judul -> parameter sistem
+            Panel scrollBeranda = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 542,
+                BackColor = hijauMuda,
+                Padding = new Padding(24, 20, 24, 16)
+            };
+            contentPanel.Controls.Add(scrollBeranda);
+
+            // Susunan responsif: banner -> kartu menu -> judul -> parameter sistem
             TableLayoutPanel grid = new TableLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
+                Height = 316,
                 BackColor = hijauMuda,
                 ColumnCount = 1,
-                RowCount = 4,
-                Padding = new Padding(0, 20, 0, 0)
+                RowCount = 3,
+                Padding = new Padding(0, 18, 0, 0)
             };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
-            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 154));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 52));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
 
-            contentPanel.Controls.Add(grid);
-            contentPanel.Controls.Add(BuatBanner()); // dock Top
+            scrollBeranda.Controls.Add(grid);
+            scrollBeranda.Controls.Add(BuatBanner()); // dock Top
             grid.BringToFront();
 
             // Kartu menu sesuai hak akses
@@ -389,6 +412,10 @@ namespace SmartTrashBinApp
                 BuatChip("Alarm Aktif Mulai", "≥ 70 %", oranye),
                 BuatChip("Status Penuh Mulai", "≥ 90 %", Color.FromArgb(199, 59, 59))
             }), 0, 2);
+
+            scrollBeranda.Tag = 542;
+            SesuaikanHalamanAktif();
+            PasangFokusScroll(scrollBeranda);
         }
 
         // Baris dengan kolom sama lebar; item mengisi kolomnya
@@ -420,7 +447,7 @@ namespace SmartTrashBinApp
             RoundedPanel banner = new RoundedPanel
             {
                 Dock = DockStyle.Top,
-                Height = 160,
+                Height = 176,
                 Radius = 18,
                 Fill = hijau,
                 Border = hijau
@@ -445,7 +472,7 @@ namespace SmartTrashBinApp
                     }
                     using (Font f = new Font("Segoe UI Symbol", 70F))
                     using (SolidBrush b2 = new SolidBrush(Color.FromArgb(70, 255, 255, 255)))
-                        g.DrawString("♻", f, b2, r.Right - 220, 28);
+                        g.DrawString("♻", f, b2, r.Right - 220, 34);
                     g.ResetClip();
                 }
             };
@@ -457,18 +484,28 @@ namespace SmartTrashBinApp
                 ForeColor = Color.White,
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(30, 18)
+                Location = new Point(30, 16)
             });
 
             banner.Controls.Add(new Label
             {
-                Text = "Sistem Monitoring Tempat Sampah Berbasis IoT.\n" +
-                       "Pilih menu Monitoring untuk membuka dashboard.",
-                Font = new Font("Segoe UI", 11F),
-                ForeColor = Color.FromArgb(220, 245, 230),
+                Text = "Pantau Kapasitas Real-Time, Cegah Sampah Meluap.",
+                Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(165, 243, 195),
                 BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(32, 62)
+                Location = new Point(32, 58)
+            });
+
+            banner.Controls.Add(new Label
+            {
+                Text = "Sistem Monitoring Tempat Sampah Berbasis IoT. Pilih menu Monitoring untuk membuka dashboard.",
+                Font = new Font("Segoe UI", 10F),
+                ForeColor = Color.FromArgb(220, 245, 230),
+                BackColor = Color.Transparent,
+                AutoSize = false,
+                Size = new Size(440, 38),
+                Location = new Point(32, 82)
             });
 
             Button buka = new Button
@@ -479,8 +516,8 @@ namespace SmartTrashBinApp
                 ForeColor = hijau,
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
-                Size = new Size(190, 42),
-                Location = new Point(32, 106),
+                Size = new Size(190, 40),
+                Location = new Point(32, 122),
                 Enabled = true,
                 Visible = true,
                 UseVisualStyleBackColor = false
@@ -498,7 +535,7 @@ namespace SmartTrashBinApp
                 BackColor = Color.FromArgb(25, 120, 75),
                 TextAlign = ContentAlignment.MiddleCenter,
                 Size = new Size(220, 28),
-                Location = new Point(240, 113)
+                Location = new Point(238, 128)
             };
             UI.Bulatkan(labelPeran, 14);
             banner.Controls.Add(labelPeran);
@@ -616,8 +653,10 @@ namespace SmartTrashBinApp
             lblJudul.Text = "Monitoring Smart Trash Bin";
             SetAktif(btnMonitoring);
             contentPanel.Padding = Padding.Empty; // dashboard mengatur margin-nya sendiri
+            contentPanel.AutoScrollPosition = Point.Empty;
 
-            if (dashboard == null || dashboard.IsDisposed)
+            bool sudahDibuat = dashboard != null && !dashboard.IsDisposed;
+            if (!sudahDibuat)
             {
                 dashboard = new Form1(peran, namaUser);
                 dashboard.TopLevel = false;
@@ -629,10 +668,10 @@ namespace SmartTrashBinApp
                 dashboard.Parent.Controls.Remove(dashboard);
 
             dashboard.SuspendLayout();
-            dashboard.Dock = DockStyle.None;
             dashboard.MinimumSize = Size.Empty;
             dashboard.MaximumSize = Size.Empty;
-            dashboard.Bounds = contentPanel.ClientRectangle;
+            dashboard.Dock = DockStyle.Top;
+            dashboard.Width = contentPanel.ClientSize.Width;
 
             if (dashboard.Parent != contentPanel)
                 contentPanel.Controls.Add(dashboard);
@@ -641,26 +680,74 @@ namespace SmartTrashBinApp
             dashboard.Show();
             dashboard.BringToFront();
             AturDashboard();
+
+            if (sudahDibuat)
+                dashboard.MuatUlangData();
+            else
+                PasangFokusScroll(dashboard);
         }
 
-        // Dashboard selalu mengisi area konten (di dalam padding)
+        // Dashboard menyesuaikan lebar contentPanel dan tinggi konten agar scrollbar induk berfungsi
         private void AturDashboard()
         {
             if (dashboard != null && !dashboard.IsDisposed && dashboard.Parent == contentPanel)
-                dashboard.Bounds = contentPanel.ClientRectangle;
+                dashboard.SesuaikanUkuranKonten();
         }
 
-        // Menampilkan UserControl halaman penuh (mengatur margin-nya sendiri)
+        private void SesuaikanHalamanAktif()
+        {
+            if (contentPanel == null || contentPanel.IsDisposed) return;
+
+            AturDashboard();
+
+            foreach (Control c in contentPanel.Controls)
+            {
+                if (c == dashboard || c.IsDisposed) continue;
+                if (c is PageData pd) pd.SesuaikanUkuranKonten();
+                else if (c is PageLaporan pl) pl.SesuaikanUkuranKonten();
+                else if (c is PageHardwareIoT pi) pi.SesuaikanUkuranKonten();
+                else if (c.Tag is int minH)
+                {
+                    int targetH = Math.Max(contentPanel.ClientSize.Height, minH);
+                    if (c.Height != targetH) c.Height = targetH;
+                }
+            }
+        }
+
+        // Menampilkan UserControl halaman dengan Dock.Top agar scrollbar contentPanel aktif otomatis
         private void TampilkanHalaman(string judul, MenuButton menu, Control halaman)
         {
             BersihkanKonten();
             lblJudul.Text = judul;
             SetAktif(menu);
             contentPanel.Padding = Padding.Empty;
+            contentPanel.AutoScrollPosition = Point.Empty;
 
-            halaman.Dock = DockStyle.Fill;
+            halaman.Dock = DockStyle.Top;
             contentPanel.Controls.Add(halaman);
             halaman.BringToFront();
+            SesuaikanHalamanAktif();
+            PasangFokusScroll(halaman);
+        }
+
+        private void PasangFokusScroll(Control root)
+        {
+            if (root == null || root.IsDisposed) return;
+            if (!(root is TextBoxBase) && !(root is ComboBox) && !(root is DataGridView) &&
+                !(root is ListBox) && !(root is ButtonBase) && !(root is NumericUpDown) &&
+                !(root is DateTimePicker))
+            {
+                root.MouseDown -= FokusKontenSaatKlik;
+                root.MouseDown += FokusKontenSaatKlik;
+            }
+            foreach (Control anak in root.Controls)
+                PasangFokusScroll(anak);
+        }
+
+        private void FokusKontenSaatKlik(object sender, MouseEventArgs e)
+        {
+            if (contentPanel != null && !contentPanel.IsDisposed && contentPanel.CanFocus)
+                contentPanel.Focus();
         }
 
         private void TampilkanData()
@@ -686,6 +773,13 @@ namespace SmartTrashBinApp
 
         private void TampilkanHardwareIoT()
         {
+            // Hindari membuang PageHardwareIoT jika pengguna mengklik ulang menu yang sama saat perangkat terhubung
+            if (contentPanel.Controls.Count == 1 && contentPanel.Controls[0] is PageHardwareIoT)
+            {
+                lblJudul.Text = "Hardware IoT";
+                SetAktif(btnHardware);
+                return;
+            }
             TampilkanHalaman("Hardware IoT", btnHardware, new PageHardwareIoT());
         }
 
@@ -783,7 +877,13 @@ namespace SmartTrashBinApp
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (wheelFilter != null)
+            {
+                Application.RemoveMessageFilter(wheelFilter);
+                wheelFilter = null;
+            }
             if (jam != null) { jam.Stop(); jam.Dispose(); jam = null; }
+            tip.Dispose();
 
             if (dashboard != null)
             {
@@ -792,6 +892,53 @@ namespace SmartTrashBinApp
             }
 
             base.OnFormClosed(e);
+        }
+    }
+
+    internal sealed class MouseWheelMessageFilter : IMessageFilter
+    {
+        private const int WM_MOUSEWHEEL = 0x020A;
+        private readonly Form owner;
+        private readonly Panel scrollPanel;
+        private bool forwarding;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern IntPtr WindowFromPoint(Point pt);
+
+        public MouseWheelMessageFilter(Form owner, Panel scrollPanel)
+        {
+            this.owner = owner;
+            this.scrollPanel = scrollPanel;
+        }
+
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (m.Msg != WM_MOUSEWHEEL || forwarding) return false;
+            if (owner.IsDisposed || scrollPanel.IsDisposed || !scrollPanel.Visible) return false;
+            if (Form.ActiveForm != owner || !scrollPanel.VerticalScroll.Visible) return false;
+
+            Point pos = Cursor.Position;
+            Rectangle area = scrollPanel.RectangleToScreen(scrollPanel.ClientRectangle);
+            if (!area.Contains(pos)) return false;
+
+            Control hovered = Control.FromHandle(WindowFromPoint(pos));
+            if (hovered is ComboBox) return false;
+            if (hovered is DataGridView dgv && dgv.DisplayedRowCount(false) < dgv.Rows.Count) return false;
+            if (hovered is ListBox lb && lb.Items.Count * Math.Max(1, lb.ItemHeight) > lb.ClientSize.Height) return false;
+
+            forwarding = true;
+            try
+            {
+                SendMessage(scrollPanel.Handle, WM_MOUSEWHEEL, m.WParam, m.LParam);
+            }
+            finally
+            {
+                forwarding = false;
+            }
+            return true;
         }
     }
 
